@@ -3,13 +3,17 @@ import { Redirect, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { scrollContentStyle } from '@/components/ContentColumn';
 import { Avatar, Button, ErrorText, Field, Label } from '@/components/ui';
 import { useApp } from '@/contexts/AppContext';
+import { useI18n } from '@/contexts/I18nContext';
 import { useTheme } from '@/contexts/ThemeContext';
+import type { TranslationKey } from '@/lib/i18n';
 import { fonts, radii, spacing } from '@/lib/theme';
 import { useEventId } from '@/lib/useEventId';
 
 export default function NewGroupScreen() {
+  const { t } = useI18n();
   const { colors } = useTheme();
   const router = useRouter();
   const eventId = useEventId();
@@ -45,16 +49,16 @@ export default function NewGroupScreen() {
         <Pressable onPress={() => router.back()} style={styles.backBtn}>
           <Ionicons name="chevron-back" size={24} color={colors.ink} />
         </Pressable>
-        <Text style={[styles.heading, { color: colors.ink }]}>New group</Text>
+        <Text style={[styles.heading, { color: colors.ink }]}>{t('newGroup.title')}</Text>
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll}>
-        <Label>Group name</Label>
+        <Label>{t('newGroup.name')}</Label>
         <Field value={title} onChangeText={setTitle} placeholder="e.g. Cabin A" />
-        <Label>Search people</Label>
-        <Field value={search} onChangeText={setSearch} placeholder="Name or chat ID" />
+        <Label>{t('newGroup.searchPeople')}</Label>
+        <Field value={search} onChangeText={setSearch} placeholder={t('manageEvent.search')} />
         <Text style={[styles.meta, { color: colors.inkSoft }]}>
-          {selected.length} selected
+          {t('newGroup.selected', { count: selected.length })}
         </Text>
 
         {people.map((person) => {
@@ -80,7 +84,7 @@ export default function NewGroupScreen() {
                   {person.displayName}
                 </Text>
                 <Text style={{ color: active ? 'rgba(255,255,255,0.8)' : colors.inkSoft }}>
-                  {person.role}
+                  {t(`roles.${person.role}` as TranslationKey)}
                 </Text>
               </View>
               {active ? <Ionicons name="checkmark-circle" size={22} color="#fff" /> : null}
@@ -90,14 +94,14 @@ export default function NewGroupScreen() {
 
         <ErrorText>{error}</ErrorText>
         <Button
-          label="Create group"
+          label={t('newGroup.create')}
           loading={loading}
           onPress={async () => {
             try {
               setLoading(true);
               setError(null);
-              if (!title.trim()) throw new Error('Enter a group name');
-              if (selected.length === 0) throw new Error('Select at least one person');
+              if (!title.trim()) throw new Error(t('newGroup.nameRequired'));
+              if (selected.length === 0) throw new Error(t('newGroup.selectOne'));
               const id = await createGroupChat(title.trim(), selected);
               router.replace({
                 pathname: '/event/[eventId]/conversation/[conversationId]',
@@ -128,7 +132,7 @@ const styles = StyleSheet.create({
   },
   backBtn: { padding: 4 },
   heading: { fontFamily: fonts.bodyBold, fontSize: 18, flex: 1 },
-  scroll: { padding: spacing.lg, paddingBottom: 40 },
+  scroll: { ...scrollContentStyle },
   meta: { fontFamily: fonts.body, marginBottom: spacing.sm },
   row: {
     borderWidth: 1,

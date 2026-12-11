@@ -1,8 +1,10 @@
+import { Ionicons } from '@expo/vector-icons';
 import { format } from 'date-fns';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { scrollContentStyle } from '@/components/ContentColumn';
 import {
   Avatar,
   Button,
@@ -15,16 +17,25 @@ import {
   Title,
 } from '@/components/ui';
 import { useApp } from '@/contexts/AppContext';
+import { useI18n } from '@/contexts/I18nContext';
 import { useTheme } from '@/contexts/ThemeContext';
+import type { TranslationKey } from '@/lib/i18n';
 import { assignableRoles } from '@/lib/roles';
 import { paramId } from '@/lib/routeParams';
 import type { ChatMode, ParticipantRole } from '@/lib/types';
 import { fonts, radii, spacing } from '@/lib/theme';
 
+const CHAT_MODE_LABEL: Record<ChatMode, TranslationKey> = {
+  open: 'roles.Allowed',
+  private: 'roles.Private',
+  off: 'roles.Not allowed',
+};
+
 export default function ManageEventScreen() {
   const router = useRouter();
   const raw = useLocalSearchParams<{ eventId: string }>();
   const eventId = paramId(raw.eventId);
+  const { t } = useI18n();
   const { colors } = useTheme();
   const {
     session,
@@ -85,57 +96,60 @@ export default function ManageEventScreen() {
       style={[styles.root, { backgroundColor: colors.mist }]}
       contentContainerStyle={styles.scroll}>
       <Title>{event.name}</Title>
-      <Text style={[styles.code, { color: colors.aqua }]}>Code · {event.code}</Text>
+      <Text style={[styles.code, { color: colors.aqua }]}>
+        {t('manageEvent.codePrefix', { code: event.code })}
+      </Text>
       <Text style={[styles.dates, { color: colors.inkSoft }]}>
         {format(new Date(event.startsAt), 'MMM d, yyyy')} –{' '}
         {format(new Date(event.endsAt), 'MMM d, yyyy')}
       </Text>
       <Text style={[styles.body, { color: colors.inkSoft }]}>{event.description}</Text>
 
-      <Label>Chat mode</Label>
-      <View style={styles.row}>
-        {(
-          [
-            ['open', 'Allowed'],
-            ['private', 'Private'],
-            ['off', 'Not allowed'],
-          ] as [ChatMode, string][]
-        ).map(([id, label]) => (
-          <Chip
-            key={id}
-            label={label}
-            active={event.chatMode === id}
-            onPress={() => setChatMode(event.id, id)}
-          />
-        ))}
+      <View style={styles.sectionBlock}>
+        <Label>{t('manageEvent.chatMode')}</Label>
+        <View style={styles.chipRow}>
+          {(Object.keys(CHAT_MODE_LABEL) as ChatMode[]).map((id) => (
+            <Chip
+              key={id}
+              label={t(CHAT_MODE_LABEL[id])}
+              active={event.chatMode === id}
+              onPress={() => setChatMode(event.id, id)}
+            />
+          ))}
+        </View>
       </View>
 
-      <View style={styles.sectionRow}>
-        <Text style={[styles.section, { color: colors.ink }]}>People & roles</Text>
-        <Pressable onPress={() => setShowAdd(true)} style={styles.addLink}>
-          <Text style={[styles.addLinkText, { color: colors.aqua }]}>+ Add person</Text>
+      <View style={styles.sectionBlock}>
+        <Text style={[styles.section, { color: colors.ink }]}>{t('manageEvent.peopleRoles')}</Text>
+        <Pressable
+          onPress={() => setShowAdd(true)}
+          style={({ pressed }) => [
+            styles.addPersonBtn,
+            { backgroundColor: colors.coral, opacity: pressed ? 0.9 : 1 },
+          ]}>
+          <Ionicons name="person-add-outline" size={18} color="#fff" />
+          <Text style={styles.addPersonBtnText}>
+            {t('manageEvent.addPerson').replace(/^\+\s*/, '')}
+          </Text>
         </Pressable>
-      </View>
 
-      <Field value={search} onChangeText={setSearch} placeholder="Search by name or chat ID" />
-      <View style={styles.row}>
-        {(['all', 'admin', 'host', 'organizer', 'member'] as const).map((option) => (
-          <Chip
-            key={option}
-            label={option === 'all' ? 'All roles' : option}
-            active={roleFilter === option}
-            onPress={() => setRoleFilter(option)}
-          />
-        ))}
-      </View>
+        <Field value={search} onChangeText={setSearch} placeholder={t('manageEvent.search')} />
+        <View style={styles.chipRow}>
+          {(['all', 'admin', 'host', 'organizer', 'member'] as const).map((option) => (
+            <Chip
+              key={option}
+              label={option === 'all' ? t('roles.all') : t(`roles.${option}` as TranslationKey)}
+              active={roleFilter === option}
+              onPress={() => setRoleFilter(option)}
+            />
+          ))}
+        </View>
 
+        <View style={styles.peopleList}>
       {participants.length === 0 ? (
-        <EmptyState
-          title="No participants yet"
-          body="Add people by name so guests can join as themselves."
-        />
+        <EmptyState title={t('manageEvent.noPeople')} body={t('manageEvent.noPeopleBody')} />
       ) : filtered.length === 0 ? (
-        <EmptyState title="No matches" body="Try another name or role filter." />
+        <EmptyState title={t('manageEvent.noMatches')} body={t('manageEvent.noMatchesBody')} />
       ) : (
         filtered.map((p) => (
           <View
@@ -155,20 +169,20 @@ export default function ManageEventScreen() {
                         setError(e instanceof Error ? e.message : 'Could not remove person');
                       }
                     }}>
-                    <Text style={[styles.removeText, { color: colors.danger }]}>Remove</Text>
+                    <Text style={[styles.removeText, { color: colors.danger }]}>{t('common.remove')}</Text>
                   </Pressable>
                 ) : null}
               </View>
               <Text style={[styles.personMeta, { color: colors.inkSoft }]}>
-                {p.role} · Chat ID {p.chatId}
-                {p.passwordHash ? ' · password on' : ''}
+                {t(`roles.${p.role}` as TranslationKey)} · {t('manageEvent.chatId')} {p.chatId}
+                {p.passwordHash ? ` · ${t('manageEvent.passwordOn')}` : ''}
               </Text>
               {p.role !== 'admin' ? (
-                <View style={styles.row}>
+                <View style={styles.chipRow}>
                   {roleOptions.map((option) => (
                     <Chip
                       key={option}
-                      label={option}
+                      label={t(`roles.${option}` as TranslationKey)}
                       active={p.role === option}
                       onPress={() => updateParticipantRole(p.id, option)}
                     />
@@ -179,9 +193,11 @@ export default function ManageEventScreen() {
           </View>
         ))
       )}
+        </View>
+      </View>
 
       <Button
-        label="Open event app"
+        label={t('manageEvent.openApp')}
         loading={opening}
         onPress={async () => {
           try {
@@ -196,30 +212,38 @@ export default function ManageEventScreen() {
         }}
       />
       <ErrorText>{error}</ErrorText>
-      <Button label="Back to my events" variant="ghost" onPress={() => router.replace('/member')} />
+      <Button
+        label={t('manageEvent.backEvents')}
+        variant="ghost"
+        onPress={() => router.replace('/member')}
+      />
 
       <ModalSheet
         visible={showAdd}
-        title="Add participant"
+        title={t('manageEvent.addTitle')}
         onClose={() => {
           setShowAdd(false);
           setError(null);
         }}>
-        <Label>Name</Label>
-        <Field value={displayName} onChangeText={setDisplayName} placeholder="Name" />
-        <Label>{role === 'host' ? 'Password (required for hosts)' : 'Optional password'}</Label>
+        <Label>{t('auth.name')}</Label>
+        <Field value={displayName} onChangeText={setDisplayName} placeholder={t('auth.name')} />
+        <Label>
+          {role === 'host' ? t('manageEvent.hostPassword') : t('manageEvent.optionalPassword')}
+        </Label>
         <Field
           secureTextEntry
           value={password}
           onChangeText={setPassword}
-          placeholder={role === 'host' ? 'Required' : 'Leave blank for parties'}
+          placeholder={
+            role === 'host' ? t('manageEvent.required') : t('manageEvent.passwordBlankParties')
+          }
         />
-        <Label>Role</Label>
+        <Label>{t('manageEvent.role')}</Label>
         <View style={styles.row}>
           {roleOptions.map((option) => (
             <Chip
               key={option}
-              label={option}
+              label={t(`roles.${option}` as TranslationKey)}
               active={role === option}
               onPress={() => setRole(option)}
             />
@@ -227,15 +251,15 @@ export default function ManageEventScreen() {
         </View>
         <ErrorText>{error}</ErrorText>
         <Button
-          label="Add participant"
+          label={t('manageEvent.addCta')}
           loading={loading}
           onPress={async () => {
             try {
               setLoading(true);
               setError(null);
-              if (!displayName.trim()) throw new Error('Enter a name.');
+              if (!displayName.trim()) throw new Error(t('manageEvent.enterName'));
               if (role === 'host' && !password.trim()) {
-                throw new Error('Hosts must have a password.');
+                throw new Error(t('manageEvent.hostsNeedPassword'));
               }
               await addParticipant({
                 eventId: event.id,
@@ -262,45 +286,54 @@ export default function ManageEventScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  scroll: { padding: spacing.lg, paddingTop: 64, paddingBottom: 40 },
+  scroll: {
+    ...scrollContentStyle,
+    gap: spacing.lg,
+  },
   code: {
     fontFamily: fonts.bodyBold,
-    marginBottom: 4,
   },
   dates: {
     fontFamily: fonts.bodyMedium,
-    marginBottom: spacing.sm,
   },
   body: {
     fontFamily: fonts.body,
-    marginBottom: spacing.lg,
     lineHeight: 22,
   },
-  row: { flexDirection: 'row', flexWrap: 'wrap', marginTop: spacing.sm, gap: 6 },
-  sectionRow: {
+  sectionBlock: {
+    gap: spacing.md,
+  },
+  chipRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: spacing.sm,
-    marginTop: spacing.md,
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  peopleList: {
+    gap: spacing.md,
   },
   section: {
     fontFamily: fonts.bodyBold,
     fontSize: 18,
   },
-  addLink: {
-    paddingVertical: 6,
-    paddingHorizontal: 10,
+  addPersonBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    minHeight: 48,
+    borderRadius: radii.md,
+    paddingVertical: 14,
+    paddingHorizontal: spacing.lg,
   },
-  addLinkText: {
+  addPersonBtnText: {
     fontFamily: fonts.bodyBold,
-    fontSize: 15,
+    color: '#fff',
+    fontSize: 16,
   },
   person: {
     borderRadius: radii.md,
     borderWidth: 1,
     padding: spacing.md,
-    marginBottom: spacing.sm,
     flexDirection: 'row',
     gap: spacing.md,
   },
@@ -322,5 +355,10 @@ const styles = StyleSheet.create({
     marginTop: 4,
     fontFamily: fonts.body,
     fontSize: 13,
+  },
+  row: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
   },
 });

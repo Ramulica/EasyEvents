@@ -3,9 +3,12 @@ import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { scrollContentStyle } from '@/components/ContentColumn';
 import { Avatar, EmptyState, Field } from '@/components/ui';
 import { useApp } from '@/contexts/AppContext';
+import { useI18n } from '@/contexts/I18nContext';
 import { useTheme } from '@/contexts/ThemeContext';
+import type { TranslationKey } from '@/lib/i18n';
 import type { Conversation, Participant } from '@/lib/types';
 import { fonts, radii, spacing } from '@/lib/theme';
 import { useEventId } from '@/lib/useEventId';
@@ -15,6 +18,7 @@ type ChatRow =
   | { kind: 'person'; person: Participant };
 
 export default function ChatScreen() {
+  const { t } = useI18n();
   const { colors } = useTheme();
   const router = useRouter();
   const eventId = useEventId();
@@ -78,13 +82,13 @@ export default function ChatScreen() {
     });
 
     for (const conversation of sortedConversations) {
-      let title = conversation.title ?? 'Group';
+      let title = conversation.title ?? t('conversation.group');
       let other: Participant | undefined;
       if (!conversation.isGroup) {
         const otherId = conversation.participantIds.find((id) => id !== me.id);
         other = people.find((p) => p.id === otherId);
         if (otherId) peopleInDm.add(otherId);
-        title = other?.displayName ?? 'Chat';
+        title = other?.displayName ?? t('chat.title');
       }
       const last = data.messages
         .filter((m) => m.conversationId === conversation.id)
@@ -92,8 +96,8 @@ export default function ChatScreen() {
       const subtitle = last
         ? `${last.body.slice(0, 42)}${last.body.length > 42 ? '…' : ''}`
         : conversation.isGroup
-          ? 'Group chat'
-          : 'Tap to message';
+          ? t('chat.groupChat')
+          : t('chat.tapToMessage');
       if (q && !title.toLowerCase().includes(q) && !subtitle.toLowerCase().includes(q)) continue;
       result.push({
         kind: 'conversation',
@@ -126,12 +130,13 @@ export default function ChatScreen() {
     myConversations,
     people,
     search,
+    t,
   ]);
 
   if (mode === 'off') {
     return (
       <View style={[styles.centered, { backgroundColor: colors.mist }]}>
-        <EmptyState title="Chat is off" body="The host has disabled chat for this event." />
+        <EmptyState title={t('chat.offTitle')} body={t('chat.offBody')} />
       </View>
     );
   }
@@ -140,11 +145,11 @@ export default function ChatScreen() {
     <View style={[styles.root, { backgroundColor: colors.mist }]}>
       <View style={styles.header}>
         <View style={{ flex: 1 }}>
-          <Text style={[styles.title, { color: colors.oceanDeep }]}>Chat</Text>
+          <Text style={[styles.title, { color: colors.oceanDeep }]}>{t('chat.title')}</Text>
           <Text style={[styles.sub, { color: colors.inkSoft }]}>
             {mode === 'open'
-              ? 'Message anyone, or open a group you are in.'
-              : `Private · your ID ${me?.chatId ?? '—'}. Add people to chat.`}
+              ? t('chat.openHint')
+              : t('chat.privateHint', { id: me?.chatId ?? '—' })}
           </Text>
         </View>
         <View style={styles.headerActions}>
@@ -170,23 +175,16 @@ export default function ChatScreen() {
         </View>
       </View>
 
-      <Field value={search} onChangeText={setSearch} placeholder="Search chats or people" />
+      <Field value={search} onChangeText={setSearch} placeholder={t('chat.search')} />
       {error ? <Text style={[styles.error, { color: colors.danger }]}>{error}</Text> : null}
 
       <ScrollView contentContainerStyle={styles.scroll}>
         {people.length <= 1 && mode === 'open' ? (
-          <EmptyState
-            title="No people yet"
-            body="Add participants from Manage (People & roles). They show here even before they join."
-          />
+          <EmptyState title={t('chat.noPeopleTitle')} body={t('chat.noPeopleBody')} />
         ) : rows.length === 0 ? (
           <EmptyState
-            title={mode === 'private' ? 'No contacts yet' : 'No chats yet'}
-            body={
-              mode === 'private'
-                ? 'Tap the add-user icon, enter a chat ID, and wait for them to accept.'
-                : 'Search for someone and tap to start a 1:1 chat.'
-            }
+            title={mode === 'private' ? t('chat.noContacts') : t('chat.noChats')}
+            body={mode === 'private' ? t('chat.privateEmpty') : t('chat.openEmpty')}
           />
         ) : (
           rows.map((row) => {
@@ -243,7 +241,7 @@ export default function ChatScreen() {
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.rowTitle, { color: colors.ink }]}>{person.displayName}</Text>
                   <Text style={[styles.rowSub, { color: colors.inkSoft }]}>
-                    {person.role} · tap to message
+                    {t(`roles.${person.role}` as TranslationKey)} · {t('chat.tapToMessage')}
                   </Text>
                 </View>
                 <Ionicons name="chevron-forward" size={18} color={colors.inkSoft} />
@@ -281,7 +279,7 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: '#fff',
   },
-  scroll: { paddingBottom: 40, paddingTop: spacing.sm },
+  scroll: { ...scrollContentStyle },
   rowCard: {
     borderWidth: 1,
     borderRadius: radii.lg,

@@ -11,13 +11,16 @@ import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { scrollContentStyle } from '@/components/ContentColumn';
 import { Button, EmptyState, ModalSheet } from '@/components/ui';
 import { useApp } from '@/contexts/AppContext';
+import { useI18n } from '@/contexts/I18nContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { fonts, radii, spacing } from '@/lib/theme';
 import { useEventId } from '@/lib/useEventId';
 
 export default function CalendarScreen() {
+  const { t } = useI18n();
   const { colors } = useTheme();
   const router = useRouter();
   const eventId = useEventId();
@@ -33,17 +36,25 @@ export default function CalendarScreen() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
 
-  const rangeStart = startOfDay(new Date(currentEvent?.startsAt ?? Date.now()));
-  const rangeEnd = startOfDay(new Date(currentEvent?.endsAt ?? Date.now()));
+  const rangeStartMs = currentEvent?.startsAt
+    ? startOfDay(new Date(currentEvent.startsAt)).getTime()
+    : startOfDay(new Date()).getTime();
+  const rangeEndMs = currentEvent?.endsAt
+    ? startOfDay(new Date(currentEvent.endsAt)).getTime()
+    : startOfDay(new Date()).getTime();
+  const rangeStart = useMemo(() => new Date(rangeStartMs), [rangeStartMs]);
+  const rangeEnd = useMemo(() => new Date(rangeEndMs), [rangeEndMs]);
   const [selectedDay, setSelectedDay] = useState(() => {
     const today = startOfDay(new Date());
-    if (isWithinInterval(today, { start: rangeStart, end: rangeEnd })) return today;
-    return rangeStart;
+    const start = new Date(rangeStartMs);
+    const end = new Date(rangeEndMs);
+    if (isWithinInterval(today, { start, end })) return today;
+    return start;
   });
 
   const days = useMemo(
     () => eachDayOfInterval({ start: rangeStart, end: rangeEnd }),
-    [rangeStart.getTime(), rangeEnd.getTime()]
+    [rangeStart, rangeEnd]
   );
 
   const activities = activitiesForEvent(eventId).filter((activity) =>
@@ -59,13 +70,13 @@ export default function CalendarScreen() {
       style={[styles.root, { backgroundColor: colors.mist }]}
       contentContainerStyle={styles.scroll}>
       <View style={styles.titleRow}>
-        <Text style={[styles.title, { color: colors.oceanDeep }]}>Calendar</Text>
+        <Text style={[styles.title, { color: colors.oceanDeep }]}>{t('calendar.title')}</Text>
         {canOrganizeCurrentEvent ? (
           <Pressable
             onPress={() =>
               router.push({ pathname: '/event/[eventId]/add-activity', params: { eventId } })
             }>
-            <Text style={[styles.addLink, { color: colors.coral }]}>+ Add activity</Text>
+            <Text style={[styles.addLink, { color: colors.coral }]}>{t('calendar.addActivity')}</Text>
           </Pressable>
         ) : null}
       </View>
@@ -117,15 +128,14 @@ export default function CalendarScreen() {
 
       <Text style={[styles.sub, { color: colors.inkSoft }]}>
         {activities.length === 0
-          ? 'No activities on this day.'
-          : `${activities.length} activit${activities.length === 1 ? 'y' : 'ies'} today`}
+          ? t('calendar.noOnDay')
+          : activities.length === 1
+            ? t('calendar.oneToday')
+            : t('calendar.manyToday', { count: activities.length })}
       </Text>
 
       {activities.length === 0 ? (
-        <EmptyState
-          title="Nothing on this day"
-          body="Swipe days with the arrows, or tap the calendar to jump to another date."
-        />
+        <EmptyState title={t('calendar.nothingTitle')} body={t('calendar.nothingBody')} />
       ) : (
         activities.map((activity) => {
           const bookings = bookingsForActivity(activity.id);
@@ -150,11 +160,11 @@ export default function CalendarScreen() {
               ) : null}
               <Text style={[styles.going, { color: colors.coral }]}>
                 {bookings.length}
-                {activity.capacity != null ? ` / ${activity.capacity}` : ''} going
+                {activity.capacity != null ? ` / ${activity.capacity}` : ''} {t('calendar.going')}
                 {names.length ? `: ${names.join(', ')}` : ''}
               </Text>
               <Button
-                label={mine ? 'Cancel booking' : 'Book this'}
+                label={mine ? t('calendar.cancelBook') : t('calendar.book')}
                 variant={mine ? 'secondary' : 'primary'}
                 loading={busyId === activity.id}
                 onPress={async () => {
@@ -162,7 +172,7 @@ export default function CalendarScreen() {
                     setBusyId(activity.id);
                     await toggleBooking(activity.id);
                   } catch (e) {
-                    Alert.alert('Booking', e instanceof Error ? e.message : 'Could not update booking');
+                    Alert.alert(t('calendar.bookingAlert'), e instanceof Error ? e.message : 'Could not update booking');
                   } finally {
                     setBusyId(null);
                   }
@@ -173,7 +183,7 @@ export default function CalendarScreen() {
         })
       )}
 
-      <ModalSheet visible={pickerOpen} title="Pick a day" onClose={() => setPickerOpen(false)}>
+      <ModalSheet visible={pickerOpen} title={t('calendar.pickDay')} onClose={() => setPickerOpen(false)}>
         <ScrollView style={{ maxHeight: 360 }}>
           {days.map((day) => {
             const active = isSameDay(day, selectedDay);
@@ -205,7 +215,7 @@ export default function CalendarScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  scroll: { padding: spacing.lg, paddingTop: 56, paddingBottom: 40 },
+  scroll: { ...scrollContentStyle },
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',

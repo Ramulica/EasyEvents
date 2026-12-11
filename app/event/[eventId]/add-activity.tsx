@@ -2,8 +2,10 @@ import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text } from 'react-native';
 
+import { scrollContentStyle } from '@/components/ContentColumn';
 import { Button, ErrorText, Field, Label, Title } from '@/components/ui';
 import { useApp } from '@/contexts/AppContext';
+import { useI18n } from '@/contexts/I18nContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { fonts, spacing } from '@/lib/theme';
 import { useEventId } from '@/lib/useEventId';
@@ -35,6 +37,7 @@ function parseLocalInput(value: string) {
 export default function AddActivityScreen() {
   const eventId = useEventId();
   const router = useRouter();
+  const { t } = useI18n();
   const { colors } = useTheme();
   const { canOrganizeCurrentEvent, addActivity, currentEvent } = useApp();
 
@@ -61,11 +64,9 @@ export default function AddActivityScreen() {
       <ScrollView
         style={[styles.root, { backgroundColor: colors.mist }]}
         contentContainerStyle={styles.scroll}>
-        <Title>Add activity</Title>
-        <Text style={[styles.hint, { color: colors.inkSoft }]}>
-          Only admins, hosts, and organizers can add activities.
-        </Text>
-        <Button label="Back" variant="ghost" onPress={() => router.back()} />
+        <Title>{t('host.addActivity')}</Title>
+        <Text style={[styles.hint, { color: colors.inkSoft }]}>{t('addActivity.denied')}</Text>
+        <Button label={t('common.back')} variant="ghost" onPress={() => router.back()} />
       </ScrollView>
     );
   }
@@ -74,41 +75,41 @@ export default function AddActivityScreen() {
     <ScrollView
       style={[styles.root, { backgroundColor: colors.mist }]}
       contentContainerStyle={styles.scroll}>
-      <Title>Add activity</Title>
+      <Title>{t('host.addActivity')}</Title>
       <Text style={[styles.hint, { color: colors.inkSoft }]}>
-        {currentEvent?.name ? `For ${currentEvent.name}` : 'Create a calendar item people can book.'}
+        {currentEvent?.name ? t('addActivity.forEvent', { name: currentEvent.name }) : t('host.addActivitySub')}
       </Text>
 
-      <Label>Title</Label>
+      <Label>{t('addActivity.titleLabel')}</Label>
       <Field value={title} onChangeText={setTitle} placeholder="Kayak Adventure" />
-      <Label>Location</Label>
+      <Label>{t('addActivity.location')}</Label>
       <Field value={location} onChangeText={setLocation} placeholder="Boat Dock" />
-      <Label>Description</Label>
+      <Label>{t('addActivity.description')}</Label>
       <Field
         multiline
         value={description}
         onChangeText={setDescription}
         placeholder="What happens here?"
       />
-      <Label>Starts (YYYY-MM-DD HH:mm)</Label>
+      <Label>{t('addActivity.starts')}</Label>
       <Field value={startsAt} onChangeText={setStartsAt} placeholder="2026-11-09 10:00" />
-      <Label>Ends (YYYY-MM-DD HH:mm)</Label>
+      <Label>{t('addActivity.ends')}</Label>
       <Field value={endsAt} onChangeText={setEndsAt} placeholder="2026-11-09 11:00" />
-      <Label>Capacity (optional)</Label>
+      <Label>{t('addActivity.capacity')}</Label>
       <Field keyboardType="number-pad" value={capacity} onChangeText={setCapacity} placeholder="12" />
       <ErrorText>{error}</ErrorText>
       <Button
-        label="Publish activity"
+        label={t('addActivity.publish')}
         loading={loading}
         onPress={async () => {
           try {
             setLoading(true);
             setError(null);
-            if (!title.trim()) throw new Error('Activity needs a title.');
+            if (!title.trim()) throw new Error(t('addActivity.titleRequired'));
             const starts = parseLocalInput(startsAt);
             const ends = parseLocalInput(endsAt);
-            if (!starts || !ends) throw new Error('Use times like 2026-11-09 10:00');
-            if (ends <= starts) throw new Error('End time must be after start time.');
+            if (!starts || !ends) throw new Error(t('addActivity.timeFormat'));
+            if (ends <= starts) throw new Error(t('addActivity.endAfterStart'));
             await addActivity({
               eventId,
               title,
@@ -126,13 +127,13 @@ export default function AddActivityScreen() {
           }
         }}
       />
-      <Button label="Cancel" variant="ghost" onPress={() => router.back()} />
+      <Button label={t('common.cancel')} variant="ghost" onPress={() => router.back()} />
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  scroll: { padding: spacing.lg, paddingTop: 56, paddingBottom: 40 },
+  scroll: { ...scrollContentStyle },
   hint: { fontFamily: fonts.body, marginBottom: spacing.md },
 });

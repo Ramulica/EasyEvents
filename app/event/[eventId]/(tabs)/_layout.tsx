@@ -3,6 +3,7 @@ import { Tabs } from 'expo-router';
 import { View } from 'react-native';
 
 import { useApp } from '@/contexts/AppContext';
+import { useI18n } from '@/contexts/I18nContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { fonts } from '@/lib/theme';
 
@@ -45,6 +46,7 @@ export default function EventTabsLayout() {
     unreadMessageCount,
     unreadNotificationCount,
   } = useApp();
+  const { t } = useI18n();
   const { colors, mode } = useTheme();
 
   return (
@@ -54,7 +56,7 @@ export default function EventTabsLayout() {
         tabBarActiveTintColor: mode === 'dark' ? colors.aqua : colors.coral,
         tabBarInactiveTintColor: colors.inkSoft,
         tabBarStyle: {
-          backgroundColor: colors.white,
+          backgroundColor: mode === 'dark' ? 'rgba(34,41,37,0.94)' : 'rgba(242,244,241,0.94)',
           borderTopColor: colors.line,
           height: 64,
           paddingBottom: 8,
@@ -68,7 +70,7 @@ export default function EventTabsLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Home',
+          title: t('tabs.home'),
           tabBarIcon: ({ color, size }) => (
             <TabIcon name="home-outline" color={color as string} size={size} />
           ),
@@ -77,7 +79,7 @@ export default function EventTabsLayout() {
       <Tabs.Screen
         name="calendar"
         options={{
-          title: 'Calendar',
+          title: t('tabs.calendar'),
           tabBarIcon: ({ color, size }) => (
             <TabIcon name="calendar-outline" color={color as string} size={size} />
           ),
@@ -86,16 +88,13 @@ export default function EventTabsLayout() {
       <Tabs.Screen
         name="people"
         options={{
-          title: 'Going',
-          tabBarIcon: ({ color, size }) => (
-            <TabIcon name="people-outline" color={color as string} size={size} />
-          ),
+          href: null,
         }}
       />
       <Tabs.Screen
         name="chat"
         options={{
-          title: 'Chat',
+          title: t('tabs.chat'),
           tabBarIcon: ({ color, size }) => (
             <TabIcon
               name="chatbubbles-outline"
@@ -109,7 +108,7 @@ export default function EventTabsLayout() {
       <Tabs.Screen
         name="news"
         options={{
-          title: 'News',
+          title: t('tabs.news'),
           tabBarIcon: ({ color, size }) => (
             <TabIcon name="newspaper-outline" color={color as string} size={size} />
           ),
@@ -118,7 +117,7 @@ export default function EventTabsLayout() {
       <Tabs.Screen
         name="notifications"
         options={{
-          title: 'Alerts',
+          title: t('tabs.alerts'),
           tabBarIcon: ({ color, size }) => (
             <TabIcon
               name="notifications-outline"
@@ -132,7 +131,7 @@ export default function EventTabsLayout() {
       <Tabs.Screen
         name="host"
         options={{
-          title: 'Manage',
+          title: t('tabs.manage'),
           tabBarButton: canOrganizeCurrentEvent ? undefined : () => null,
           tabBarItemStyle: canOrganizeCurrentEvent ? undefined : { display: 'none' },
           tabBarIcon: ({ color, size }) => (

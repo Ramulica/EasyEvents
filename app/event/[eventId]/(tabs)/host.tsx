@@ -1,12 +1,14 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { scrollContentStyle } from '@/components/ContentColumn';
+import { MultiSelectField, SelectField } from '@/components/SelectControls';
 import {
   ActionRow,
   Avatar,
   Button,
-  Chip,
   EmptyState,
   ErrorText,
   Field,
@@ -15,23 +17,26 @@ import {
   Title,
 } from '@/components/ui';
 import { useApp } from '@/contexts/AppContext';
+import { useI18n } from '@/contexts/I18nContext';
 import { useTheme } from '@/contexts/ThemeContext';
+import type { TranslationKey } from '@/lib/i18n';
 import { assignableRoles } from '@/lib/roles';
 import type { ChatMode, ParticipantRole } from '@/lib/types';
 import { fonts, radii, spacing } from '@/lib/theme';
 import { useEventId } from '@/lib/useEventId';
 
-const ROLE_FILTERS: Array<'all' | ParticipantRole> = [
-  'all',
-  'admin',
-  'host',
-  'organizer',
-  'member',
-];
+const ROLE_OPTIONS: ParticipantRole[] = ['admin', 'host', 'organizer', 'member'];
+
+const CHAT_MODE_LABEL: Record<ChatMode, TranslationKey> = {
+  open: 'roles.Allowed',
+  private: 'roles.Private',
+  off: 'roles.Not allowed',
+};
 
 export default function HostScreen() {
   const eventId = useEventId();
   const router = useRouter();
+  const { t } = useI18n();
   const { colors, mode, setMode } = useTheme();
   const {
     canManageCurrentEvent,
@@ -55,7 +60,8 @@ export default function HostScreen() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
-  const [roleFilter, setRoleFilter] = useState<'all' | ParticipantRole>('all');
+  // empty = all roles
+  const [roleFilter, setRoleFilter] = useState<ParticipantRole[]>([]);
 
   useEffect(() => {
     if (!eventId || !canManageCurrentEvent) return;
@@ -67,7 +73,7 @@ export default function HostScreen() {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return participants.filter((p) => {
-      if (roleFilter !== 'all' && p.role !== roleFilter) return false;
+      if (roleFilter.length > 0 && !roleFilter.includes(p.role)) return false;
       if (!q) return true;
       return (
         p.displayName.toLowerCase().includes(q) ||
@@ -76,16 +82,6 @@ export default function HostScreen() {
       );
     });
   }, [participants, roleFilter, search]);
-
-  const chatModes = useMemo(
-    () =>
-      [
-        ['open', 'Allowed'],
-        ['private', 'Private'],
-        ['off', 'Not allowed'],
-      ] as [ChatMode, string][],
-    []
-  );
 
   if (!currentEvent) {
     return null;
@@ -96,151 +92,181 @@ export default function HostScreen() {
       <ScrollView
         style={[styles.root, { backgroundColor: colors.mist }]}
         contentContainerStyle={styles.scroll}>
-        <Title>Manage</Title>
-        <Text style={[styles.hint, { color: colors.inkSoft }]}>
-          You need admin, host, or organizer access for this tab.
-        </Text>
+        <Title>{t('host.title')}</Title>
+        <Text style={[styles.hint, { color: colors.inkSoft }]}>{t('host.noAccess')}</Text>
       </ScrollView>
     );
   }
+
+  const addPersonLabel = t('host.addPerson').replace(/^\+\s*/, '');
+  const cardStyle = {
+    backgroundColor: colors.white,
+    borderColor: colors.line,
+  };
 
   return (
     <ScrollView
       style={[styles.root, { backgroundColor: colors.mist }]}
       contentContainerStyle={styles.scroll}>
-      <Title>Manage</Title>
-      <Text style={[styles.code, { color: colors.aqua }]}>Code · {currentEvent.code}</Text>
-      <Text style={[styles.hint, { color: colors.inkSoft }]}>
-        Admin created this event. Hosts can manage people (except promoting hosts). Organizers can
-        add activities and news.
-      </Text>
-
-      <Text style={[styles.section, { color: colors.ink }]}>Theme</Text>
-      <View style={styles.row}>
-        <Chip label="Light" active={mode === 'light'} onPress={() => setMode('light')} />
-        <Chip label="Dark" active={mode === 'dark'} onPress={() => setMode('dark')} />
+      <View style={styles.header}>
+        <Title>{t('host.title')}</Title>
+        <Text style={[styles.code, { color: colors.aqua }]}>
+          {t('manageEvent.codePrefix', { code: currentEvent.code })}
+        </Text>
+        <Text style={[styles.hint, { color: colors.inkSoft }]}>{t('host.hint')}</Text>
       </View>
 
-      <Text style={[styles.section, { color: colors.ink }]}>Quick actions</Text>
-      <ActionRow
-        title="Add activity"
-        subtitle="Create a calendar item people can book"
-        onPress={() =>
-          router.push({ pathname: '/event/[eventId]/add-activity', params: { eventId } })
-        }
-      />
-      <ActionRow
-        title="Post announcement"
-        subtitle="Share news with everyone in the event"
-        onPress={() =>
-          router.push({ pathname: '/event/[eventId]/add-news', params: { eventId } })
-        }
-      />
+      <View style={[styles.card, cardStyle]}>
+        <Text style={[styles.section, { color: colors.ink }]}>{t('host.theme')}</Text>
+        <SelectField
+          value={mode}
+          options={[
+            { value: 'light', label: t('common.light') },
+            { value: 'dark', label: t('common.dark') },
+          ]}
+          onChange={setMode}
+        />
+      </View>
+
+      <View style={[styles.card, cardStyle]}>
+        <Text style={[styles.section, { color: colors.ink }]}>{t('host.quick')}</Text>
+        <View style={styles.stack}>
+          <ActionRow
+            title={t('host.addActivity')}
+            subtitle={t('host.addActivitySub')}
+            onPress={() =>
+              router.push({ pathname: '/event/[eventId]/add-activity', params: { eventId } })
+            }
+          />
+          <ActionRow
+            title={t('host.postNews')}
+            subtitle={t('host.postNewsSub')}
+            onPress={() =>
+              router.push({ pathname: '/event/[eventId]/add-news', params: { eventId } })
+            }
+          />
+        </View>
+      </View>
 
       {canManageCurrentEvent ? (
         <>
-          <Text style={[styles.section, { color: colors.ink }]}>Chat</Text>
-          <View style={styles.row}>
-            {chatModes.map(([id, label]) => (
-              <Chip
-                key={id}
-                label={label}
-                active={currentEvent.chatMode === id}
-                onPress={() => setChatMode(currentEvent.id, id)}
-              />
-            ))}
-          </View>
-
-          <View style={styles.sectionRow}>
-            <Text style={[styles.section, { color: colors.ink, marginTop: 0 }]}>People & roles</Text>
-            <Pressable onPress={() => setShowAddMember(true)}>
-              <Text style={[styles.addLink, { color: colors.aqua }]}>+ Add person</Text>
-            </Pressable>
-          </View>
-          <Text style={[styles.peopleHint, { color: colors.inkSoft }]}>
-            Everyone you created for this event — whether they have joined yet or not.
-          </Text>
-
-          <Field
-            value={search}
-            onChangeText={setSearch}
-            placeholder="Search by name or chat ID"
-          />
-          <View style={styles.row}>
-            {ROLE_FILTERS.map((option) => (
-              <Chip
-                key={option}
-                label={option === 'all' ? 'All roles' : option}
-                active={roleFilter === option}
-                onPress={() => setRoleFilter(option)}
-              />
-            ))}
-          </View>
-
-          {participants.length === 0 ? (
-            <EmptyState
-              title="No people loaded"
-              body="Tap Refresh people below. If still empty, run supabase/fix_list_people.sql in the Supabase SQL Editor."
+          <View style={[styles.card, cardStyle]}>
+            <Text style={[styles.section, { color: colors.ink }]}>{t('host.chat')}</Text>
+            <SelectField
+              label={t('host.chatMode')}
+              value={currentEvent.chatMode}
+              options={(Object.keys(CHAT_MODE_LABEL) as ChatMode[]).map((id) => ({
+                value: id,
+                label: t(CHAT_MODE_LABEL[id]),
+              }))}
+              onChange={(next) => setChatMode(currentEvent.id, next)}
             />
-          ) : filtered.length === 0 ? (
-            <EmptyState title="No matches" body="Try another name or role filter." />
-          ) : (
-            filtered.map((p) => (
-              <View
-                key={p.id}
-                style={[styles.person, { backgroundColor: colors.white, borderColor: colors.line }]}>
-                <Avatar name={p.displayName} uri={p.avatarUri} size={42} />
-                <View style={{ flex: 1 }}>
-                  <View style={styles.personHeader}>
-                    <Text style={[styles.personName, { color: colors.ink }]}>{p.displayName}</Text>
-                    {p.role !== 'admin' ? (
-                      <Pressable
-                        onPress={async () => {
-                          try {
-                            setError(null);
-                            await removeParticipant(p.id);
-                          } catch (e) {
-                            setError(e instanceof Error ? e.message : 'Could not remove person');
-                          }
-                        }}>
-                        <Text style={[styles.removeText, { color: colors.danger }]}>Remove</Text>
-                      </Pressable>
-                    ) : null}
-                  </View>
-                  <Text style={[styles.personMeta, { color: colors.inkSoft }]}>
-                    {p.role} · Chat ID {p.chatId}
-                    {p.passwordHash ? ' · password on' : ''}
-                  </Text>
-                  {p.role !== 'admin' ? (
-                    <View style={styles.roleRow}>
-                      {roleOptions.map((option) => (
-                        <Chip
-                          key={option}
-                          label={option}
-                          active={p.role === option}
-                          onPress={() => updateParticipantRole(p.id, option)}
-                        />
-                      ))}
-                    </View>
-                  ) : null}
-                </View>
-              </View>
-            ))
-          )}
+          </View>
 
-          <Button
-            label="Refresh people"
-            variant="secondary"
-            onPress={async () => {
-              try {
-                setError(null);
-                await reloadEventPeople(eventId);
-                await refresh();
-              } catch (e) {
-                setError(e instanceof Error ? e.message : 'Could not refresh');
-              }
-            }}
-          />
+          <View style={[styles.card, cardStyle]}>
+            <Text style={[styles.section, { color: colors.ink }]}>{t('host.people')}</Text>
+            <Text style={[styles.peopleHint, { color: colors.inkSoft }]}>{t('host.peopleHint')}</Text>
+
+            <Pressable
+              onPress={() => setShowAddMember(true)}
+              style={({ pressed }) => [
+                styles.addPersonBtn,
+                {
+                  backgroundColor: colors.coral,
+                  opacity: pressed ? 0.9 : 1,
+                },
+              ]}>
+              <Ionicons name="person-add-outline" size={18} color="#fff" />
+              <Text style={styles.addPersonBtnText}>{addPersonLabel}</Text>
+            </Pressable>
+
+            <Field value={search} onChangeText={setSearch} placeholder={t('host.search')} />
+
+            <MultiSelectField
+              label={t('host.filterRoles')}
+              values={roleFilter}
+              options={ROLE_OPTIONS.map((option) => ({
+                value: option,
+                label: t(`roles.${option}` as TranslationKey),
+              }))}
+              onChange={setRoleFilter}
+              emptyLabel={t('host.allRoles')}
+              summaryLabel={(count) => t('host.rolesSelected', { count })}
+              applyLabel={t('host.applyFilter')}
+            />
+
+            <View style={styles.peopleList}>
+              {participants.length === 0 ? (
+                <EmptyState title={t('host.noLoaded')} body={t('host.noLoadedBody')} />
+              ) : filtered.length === 0 ? (
+                <EmptyState title={t('manageEvent.noMatches')} body={t('manageEvent.noMatchesBody')} />
+              ) : (
+                filtered.map((p) => (
+                  <View
+                    key={p.id}
+                    style={[
+                      styles.person,
+                      { backgroundColor: colors.mist, borderColor: colors.line },
+                    ]}>
+                    <Avatar name={p.displayName} uri={p.avatarUri} size={42} />
+                    <View style={{ flex: 1, gap: spacing.sm }}>
+                      <View style={styles.personHeader}>
+                        <Text style={[styles.personName, { color: colors.ink }]}>{p.displayName}</Text>
+                        {p.role !== 'admin' ? (
+                          <Pressable
+                            onPress={async () => {
+                              try {
+                                setError(null);
+                                await removeParticipant(p.id);
+                              } catch (e) {
+                                setError(e instanceof Error ? e.message : 'Could not remove person');
+                              }
+                            }}>
+                            <Text style={[styles.removeText, { color: colors.danger }]}>
+                              {t('common.remove')}
+                            </Text>
+                          </Pressable>
+                        ) : null}
+                      </View>
+                      <Text style={[styles.personMeta, { color: colors.inkSoft }]}>
+                        {t('manageEvent.chatId')} {p.chatId}
+                        {p.passwordHash ? ` · ${t('manageEvent.passwordOn')}` : ''}
+                      </Text>
+                      {p.role === 'admin' ? (
+                        <Text style={[styles.personMeta, { color: colors.aqua }]}>
+                          {t('roles.admin')}
+                        </Text>
+                      ) : (
+                        <SelectField
+                          label={t('host.changeRole')}
+                          value={p.role}
+                          options={roleOptions.map((option) => ({
+                            value: option,
+                            label: t(`roles.${option}` as TranslationKey),
+                          }))}
+                          onChange={(next) => updateParticipantRole(p.id, next)}
+                        />
+                      )}
+                    </View>
+                  </View>
+                ))
+              )}
+            </View>
+
+            <Button
+              label={t('host.refreshPeople')}
+              variant="secondary"
+              onPress={async () => {
+                try {
+                  setError(null);
+                  await reloadEventPeople(eventId);
+                  await refresh();
+                } catch (e) {
+                  setError(e instanceof Error ? e.message : 'Could not refresh');
+                }
+              }}
+            />
+          </View>
         </>
       ) : null}
 
@@ -248,42 +274,42 @@ export default function HostScreen() {
 
       <ModalSheet
         visible={showAddMember}
-        title="Add participant"
+        title={t('host.addTitle')}
         onClose={() => {
           setShowAddMember(false);
           setError(null);
         }}>
-        <Label>Name</Label>
-        <Field value={displayName} onChangeText={setDisplayName} placeholder="Name" />
-        <Label>{role === 'host' ? 'Password (required for hosts)' : 'Optional password'}</Label>
+        <Label>{t('auth.name')}</Label>
+        <Field value={displayName} onChangeText={setDisplayName} placeholder={t('auth.name')} />
+        <Label>
+          {role === 'host' ? t('manageEvent.hostPassword') : t('manageEvent.optionalPassword')}
+        </Label>
         <Field
           secureTextEntry
           value={password}
           onChangeText={setPassword}
-          placeholder={role === 'host' ? 'Required' : 'Leave blank if not needed'}
+          placeholder={role === 'host' ? t('manageEvent.required') : t('manageEvent.passwordBlank')}
         />
-        <Label>Role</Label>
-        <View style={styles.row}>
-          {roleOptions.map((option) => (
-            <Chip
-              key={option}
-              label={option}
-              active={role === option}
-              onPress={() => setRole(option)}
-            />
-          ))}
-        </View>
+        <SelectField
+          label={t('manageEvent.role')}
+          value={role}
+          options={roleOptions.map((option) => ({
+            value: option,
+            label: t(`roles.${option}` as TranslationKey),
+          }))}
+          onChange={setRole}
+        />
         <ErrorText>{error}</ErrorText>
         <Button
-          label="Add person"
+          label={addPersonLabel}
           loading={loading}
           onPress={async () => {
             try {
               setLoading(true);
               setError(null);
-              if (!displayName.trim()) throw new Error('Enter a name.');
+              if (!displayName.trim()) throw new Error(t('manageEvent.enterName'));
               if (role === 'host' && !password.trim()) {
-                throw new Error('Hosts must have a password.');
+                throw new Error(t('manageEvent.hostsNeedPassword'));
               }
               await addParticipant({
                 eventId,
@@ -310,34 +336,57 @@ export default function HostScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  scroll: { padding: spacing.lg, paddingTop: 56, paddingBottom: 40 },
+  scroll: {
+    ...scrollContentStyle,
+    gap: spacing.md,
+  },
+  header: { gap: 6, marginBottom: spacing.xs },
   code: { fontFamily: fonts.bodyBold },
   hint: {
-    marginTop: 6,
-    marginBottom: spacing.md,
     fontFamily: fonts.body,
     lineHeight: 20,
   },
+  card: {
+    borderWidth: 1,
+    borderRadius: radii.lg,
+    padding: spacing.lg,
+    gap: spacing.md,
+  },
   section: {
-    marginTop: spacing.md,
-    marginBottom: spacing.sm,
     fontFamily: fonts.bodyBold,
     fontSize: 18,
   },
-  sectionRow: {
-    marginTop: spacing.md,
-    marginBottom: spacing.sm,
+  stack: {
+    gap: spacing.md,
+  },
+  addPersonBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
+    gap: 10,
+    minHeight: 48,
+    borderRadius: radii.md,
+    paddingVertical: 14,
+    paddingHorizontal: spacing.lg,
   },
-  addLink: { fontFamily: fonts.bodyBold, fontSize: 15 },
-  row: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: spacing.sm, gap: 6 },
+  addPersonBtnText: {
+    fontFamily: fonts.bodyBold,
+    color: '#fff',
+    fontSize: 16,
+  },
+  peopleHint: {
+    fontFamily: fonts.body,
+    fontSize: 13,
+    lineHeight: 18,
+    marginTop: -spacing.xs,
+  },
+  peopleList: {
+    gap: spacing.md,
+  },
   person: {
-    borderRadius: radii.lg,
+    borderRadius: radii.md,
     borderWidth: 1,
     padding: spacing.md,
-    marginBottom: spacing.sm,
     flexDirection: 'row',
     gap: spacing.md,
     alignItems: 'flex-start',
@@ -350,7 +399,5 @@ const styles = StyleSheet.create({
   },
   personName: { fontFamily: fonts.bodyBold, flex: 1 },
   removeText: { fontFamily: fonts.bodyBold, fontSize: 13 },
-  personMeta: { marginTop: 4, fontFamily: fonts.body, fontSize: 13 },
-  peopleHint: { fontFamily: fonts.body, fontSize: 13, marginBottom: spacing.sm, lineHeight: 18 },
-  roleRow: { flexDirection: 'row', flexWrap: 'wrap', marginTop: spacing.sm, gap: 6 },
+  personMeta: { fontFamily: fonts.body, fontSize: 13 },
 });

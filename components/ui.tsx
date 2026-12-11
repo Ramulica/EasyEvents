@@ -26,15 +26,8 @@ export function Screen({
   scroll?: boolean;
 }) {
   const insets = useSafeAreaInsets();
-  const { colors, mode } = useTheme();
   return (
-    <LinearGradient
-      colors={
-        mode === 'dark'
-          ? [colors.mist, colors.white, colors.mist]
-          : ['#EAF6F4', '#F7F3EC', '#F3F8F7']
-      }
-      style={styles.flex}>
+    <View style={[styles.flex, { backgroundColor: 'transparent' }]}>
       <View
         style={[
           styles.screen,
@@ -43,7 +36,7 @@ export function Screen({
         ]}>
         {children}
       </View>
-    </LinearGradient>
+    </View>
   );
 }
 
@@ -430,7 +423,6 @@ const styles = StyleSheet.create({
     borderRadius: radii.lg,
     borderWidth: 1,
     padding: spacing.md,
-    marginBottom: spacing.sm,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,

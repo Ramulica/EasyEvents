@@ -3,13 +3,16 @@ import { useRouter } from 'expo-router';
 import { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { scrollContentStyle } from '@/components/ContentColumn';
 import { EmptyState } from '@/components/ui';
 import { useApp } from '@/contexts/AppContext';
+import { useI18n } from '@/contexts/I18nContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { fonts, radii, spacing } from '@/lib/theme';
 import { useEventId } from '@/lib/useEventId';
 
 export default function NotificationsScreen() {
+  const { t } = useI18n();
   const { colors } = useTheme();
   const router = useRouter();
   const eventId = useEventId();
@@ -29,13 +32,11 @@ export default function NotificationsScreen() {
     <ScrollView
       style={[styles.root, { backgroundColor: colors.mist }]}
       contentContainerStyle={styles.scroll}>
-      <Text style={[styles.title, { color: colors.oceanDeep }]}>Notifications</Text>
-      <Text style={[styles.sub, { color: colors.inkSoft }]}>
-        Messages, invites, news, and new activities.
-      </Text>
+      <Text style={[styles.title, { color: colors.oceanDeep }]}>{t('alerts.title')}</Text>
+      <Text style={[styles.sub, { color: colors.inkSoft }]}>{t('alerts.sub')}</Text>
 
       {items.length === 0 ? (
-        <EmptyState title="All caught up" body="New activity will show up here." />
+        <EmptyState title={t('alerts.emptyTitle')} body={t('alerts.emptyBody')} />
       ) : (
         items.map((item) => {
           const unread = !item.readAt;
@@ -83,7 +84,7 @@ export default function NotificationsScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  scroll: { padding: spacing.lg, paddingTop: 56, paddingBottom: 40 },
+  scroll: { ...scrollContentStyle },
   title: { fontFamily: fonts.displayMedium, fontSize: 30 },
   sub: { fontFamily: fonts.body, marginBottom: spacing.lg },
   card: {

@@ -11,7 +11,9 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import 'react-native-reanimated';
 
+import { AnimatedAtmosphere } from '@/components/AnimatedAtmosphere';
 import { AppProvider, useApp } from '@/contexts/AppContext';
+import { I18nProvider } from '@/contexts/I18nContext';
 import { ThemeProvider, useTheme } from '@/contexts/ThemeContext';
 
 export { ErrorBoundary } from 'expo-router';
@@ -24,25 +26,42 @@ function RootNavigator() {
 
   if (!ready) {
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.mist }}>
+      <View
+        style={{
+          flex: 1,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: colors.mist,
+        }}>
+        <AnimatedAtmosphere />
         <ActivityIndicator color={colors.ocean} size="large" />
       </View>
     );
   }
 
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.mist } }}>
-      <Stack.Screen name="index" />
-      <Stack.Screen name="(auth)/login" />
-      <Stack.Screen name="(auth)/signup" />
-      <Stack.Screen name="guest/join" />
-      <Stack.Screen name="guest/select-user" />
-      <Stack.Screen name="member/index" />
-      <Stack.Screen name="member/settings" />
-      <Stack.Screen name="member/create-event" />
-      <Stack.Screen name="member/event/[eventId]" />
-      <Stack.Screen name="event/[eventId]" />
-    </Stack>
+    <View style={{ flex: 1, backgroundColor: colors.mist, width: '100%' }}>
+      <AnimatedAtmosphere />
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: {
+            backgroundColor: colors.mist,
+            flex: 1,
+          },
+        }}>
+        <Stack.Screen name="index" />
+        <Stack.Screen name="(auth)/login" />
+        <Stack.Screen name="(auth)/signup" />
+        <Stack.Screen name="guest/join" />
+        <Stack.Screen name="guest/select-user" />
+        <Stack.Screen name="member/index" />
+        <Stack.Screen name="member/settings" />
+        <Stack.Screen name="member/create-event" />
+        <Stack.Screen name="member/event/[eventId]" />
+        <Stack.Screen name="event/[eventId]" />
+      </Stack>
+    </View>
   );
 }
 
@@ -69,17 +88,19 @@ export default function RootLayout() {
 
   if (!fontsLoaded && !fontError && !timedOut) {
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F3F8F7' }}>
-        <ActivityIndicator color="#0B4F5C" size="large" />
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#E5E8E4' }}>
+        <ActivityIndicator color="#5A7068" size="large" />
       </View>
     );
   }
 
   return (
     <ThemeProvider>
-      <AppProvider>
-        <RootNavigator />
-      </AppProvider>
+      <I18nProvider>
+        <AppProvider>
+          <RootNavigator />
+        </AppProvider>
+      </I18nProvider>
     </ThemeProvider>
   );
 }

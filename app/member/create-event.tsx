@@ -2,17 +2,26 @@ import { Redirect, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { scrollContentStyle } from '@/components/ContentColumn';
 import { Button, Chip, ErrorText, Field, Label, Title } from '@/components/ui';
 import { useApp } from '@/contexts/AppContext';
+import { useI18n } from '@/contexts/I18nContext';
 import { useTheme } from '@/contexts/ThemeContext';
+import type { TranslationKey } from '@/lib/i18n';
 import type { ChatMode } from '@/lib/types';
 import { fonts, spacing } from '@/lib/theme';
 
-const chatModes: { id: ChatMode; label: string; hint: string }[] = [
-  { id: 'open', label: 'Allowed', hint: 'Everyone can message everyone' },
-  { id: 'private', label: 'Private', hint: 'Invite by chat ID, then accept' },
-  { id: 'off', label: 'Not allowed', hint: 'Chat is disabled' },
-];
+const CHAT_MODE_IDS: ChatMode[] = ['open', 'private', 'off'];
+const CHAT_MODE_LABEL: Record<ChatMode, TranslationKey> = {
+  open: 'roles.Allowed',
+  private: 'roles.Private',
+  off: 'roles.Not allowed',
+};
+const CHAT_MODE_HINT: Record<ChatMode, TranslationKey> = {
+  open: 'createEvent.hintAllowed',
+  private: 'createEvent.hintPrivate',
+  off: 'createEvent.hintOff',
+};
 
 function toDateInputValue(date: Date) {
   const year = date.getFullYear();
@@ -37,6 +46,7 @@ function parseDateInput(value: string, endOfDay = false) {
 
 export default function CreateEventScreen() {
   const router = useRouter();
+  const { t } = useI18n();
   const { colors } = useTheme();
   const { session, currentAccount, createEvent } = useApp();
   const today = useMemo(() => new Date(), []);
@@ -59,56 +69,54 @@ export default function CreateEventScreen() {
     <ScrollView
       style={[styles.root, { backgroundColor: colors.mist }]}
       contentContainerStyle={styles.scroll}>
-      <Title>Create event</Title>
-      <Label>Event name</Label>
+      <Title>{t('createEvent.title')}</Title>
+      <Label>{t('createEvent.name')}</Label>
       <Field value={name} onChangeText={setName} placeholder="Summer Trail Camp" />
-      <Label>Description</Label>
+      <Label>{t('createEvent.description')}</Label>
       <Field
         multiline
         value={description}
         onChangeText={setDescription}
         placeholder="What is this event about?"
       />
-      <Label>Start date</Label>
+      <Label>{t('createEvent.startDate')}</Label>
       <Field value={startsOn} onChangeText={setStartsOn} placeholder="YYYY-MM-DD" />
-      <Label>End date</Label>
+      <Label>{t('createEvent.endDate')}</Label>
       <Field value={endsOn} onChangeText={setEndsOn} placeholder="YYYY-MM-DD" />
-      <Label>Event password (optional)</Label>
+      <Label>{t('createEvent.password')}</Label>
       <Field
         secureTextEntry
         value={password}
         onChangeText={setPassword}
-        placeholder="Leave blank for open entry"
+        placeholder={t('createEvent.passwordHint')}
       />
 
-      <Label>Chat</Label>
+      <Label>{t('createEvent.chat')}</Label>
       <View style={styles.row}>
-        {chatModes.map((mode) => (
+        {CHAT_MODE_IDS.map((id) => (
           <Chip
-            key={mode.id}
-            label={mode.label}
-            active={chatMode === mode.id}
-            onPress={() => setChatMode(mode.id)}
+            key={id}
+            label={t(CHAT_MODE_LABEL[id])}
+            active={chatMode === id}
+            onPress={() => setChatMode(id)}
           />
         ))}
       </View>
-      <Text style={[styles.hint, { color: colors.inkSoft }]}>
-        {chatModes.find((m) => m.id === chatMode)?.hint}
-      </Text>
+      <Text style={[styles.hint, { color: colors.inkSoft }]}>{t(CHAT_MODE_HINT[chatMode])}</Text>
 
       <ErrorText>{error}</ErrorText>
       <Button
-        label="Create event"
+        label={t('createEvent.create')}
         loading={loading}
         onPress={async () => {
           try {
             setLoading(true);
             setError(null);
-            if (!name.trim()) throw new Error('Give your event a name.');
+            if (!name.trim()) throw new Error(t('createEvent.nameRequired'));
             const starts = parseDateInput(startsOn, false);
             const ends = parseDateInput(endsOn, true);
-            if (!starts || !ends) throw new Error('Use dates like 2026-11-09.');
-            if (ends < starts) throw new Error('End date must be after the start date.');
+            if (!starts || !ends) throw new Error(t('createEvent.dateFormat'));
+            if (ends < starts) throw new Error(t('createEvent.endAfterStart'));
             const event = await createEvent({
               name,
               description,
@@ -125,14 +133,14 @@ export default function CreateEventScreen() {
           }
         }}
       />
-      <Button label="Back" variant="ghost" onPress={() => router.back()} />
+      <Button label={t('common.back')} variant="ghost" onPress={() => router.back()} />
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  scroll: { padding: spacing.lg, paddingTop: 64, paddingBottom: 40 },
+  scroll: { ...scrollContentStyle },
   row: { flexDirection: 'row', flexWrap: 'wrap', marginTop: spacing.xs },
   hint: {
     fontFamily: fonts.body,

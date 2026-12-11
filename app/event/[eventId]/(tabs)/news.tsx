@@ -2,13 +2,16 @@ import { format } from 'date-fns';
 import { useRouter } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { scrollContentStyle } from '@/components/ContentColumn';
 import { EmptyState } from '@/components/ui';
 import { useApp } from '@/contexts/AppContext';
+import { useI18n } from '@/contexts/I18nContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { fonts, radii, spacing } from '@/lib/theme';
 import { useEventId } from '@/lib/useEventId';
 
 export default function NewsScreen() {
+  const { t } = useI18n();
   const { colors } = useTheme();
   const router = useRouter();
   const eventId = useEventId();
@@ -20,20 +23,20 @@ export default function NewsScreen() {
       style={[styles.root, { backgroundColor: colors.mist }]}
       contentContainerStyle={styles.scroll}>
       <View style={styles.titleRow}>
-        <Text style={[styles.title, { color: colors.oceanDeep }]}>News</Text>
+        <Text style={[styles.title, { color: colors.oceanDeep }]}>{t('news.title')}</Text>
         {canOrganizeCurrentEvent ? (
           <Pressable
             onPress={() =>
               router.push({ pathname: '/event/[eventId]/add-news', params: { eventId } })
             }>
-            <Text style={[styles.addLink, { color: colors.coral }]}>+ Add announcement</Text>
+            <Text style={[styles.addLink, { color: colors.coral }]}>{t('news.add')}</Text>
           </Pressable>
         ) : null}
       </View>
-      <Text style={[styles.sub, { color: colors.inkSoft }]}>Announcements from the host.</Text>
+      <Text style={[styles.sub, { color: colors.inkSoft }]}>{t('news.sub')}</Text>
 
       {news.length === 0 ? (
-        <EmptyState title="No announcements" body="When the host posts news, it will show up here." />
+        <EmptyState title={t('news.emptyTitle')} body={t('news.emptyBody')} />
       ) : (
         news.map((item) => (
           <View
@@ -53,7 +56,7 @@ export default function NewsScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  scroll: { padding: spacing.lg, paddingTop: 56, paddingBottom: 40 },
+  scroll: { ...scrollContentStyle },
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',

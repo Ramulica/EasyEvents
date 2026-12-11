@@ -43,7 +43,12 @@ export default function EventStackLayout() {
   }
 
   return (
-    <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        animation: 'slide_from_right',
+        contentStyle: { backgroundColor: colors.mist },
+      }}>
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="add-activity" options={{ presentation: 'card' }} />
       <Stack.Screen name="add-news" options={{ presentation: 'card' }} />

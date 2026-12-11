@@ -4,11 +4,13 @@ import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet } from 'react-na
 
 import { BrandMark, Button, ErrorText, Field, Label, Title } from '@/components/ui';
 import { useApp } from '@/contexts/AppContext';
+import { useI18n } from '@/contexts/I18nContext';
 import { colors, spacing } from '@/lib/theme';
 
 export default function LoginScreen() {
   const router = useRouter();
   const { signInMember } = useApp();
+  const { t } = useI18n();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -20,25 +22,25 @@ export default function LoginScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={styles.scroll}>
         <BrandMark size="sm" />
-        <Title>Welcome back</Title>
-        <Label>Email</Label>
+        <Title>{t('auth.loginTitle')}</Title>
+        <Label>{t('auth.email')}</Label>
         <Field
           autoCapitalize="none"
           keyboardType="email-address"
           value={email}
           onChangeText={setEmail}
-          placeholder="you@email.com"
+          placeholder={t('auth.emailPlaceholder')}
         />
-        <Label>Password</Label>
+        <Label>{t('auth.password')}</Label>
         <Field
           secureTextEntry
           value={password}
           onChangeText={setPassword}
-          placeholder="Your password"
+          placeholder={t('auth.passwordPlaceholder')}
         />
         <ErrorText>{error}</ErrorText>
         <Button
-          label="Sign in"
+          label={t('auth.loginCta')}
           loading={loading}
           onPress={async () => {
             try {
@@ -47,14 +49,18 @@ export default function LoginScreen() {
               await signInMember({ email, password });
               router.replace('/member');
             } catch (e) {
-              setError(e instanceof Error ? e.message : 'Could not sign in');
+              setError(e instanceof Error ? e.message : t('auth.loginError'));
             } finally {
               setLoading(false);
             }
           }}
         />
-        <Button label="Create account" variant="ghost" onPress={() => router.push('/(auth)/signup')} />
-        <Button label="Back" variant="ghost" onPress={() => router.back()} />
+        <Button
+          label={t('auth.signupCta')}
+          variant="ghost"
+          onPress={() => router.push('/(auth)/signup')}
+        />
+        <Button label={t('common.back')} variant="ghost" onPress={() => router.back()} />
       </ScrollView>
     </KeyboardAvoidingView>
   );

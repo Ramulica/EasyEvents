@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 
 import { Button, ErrorText, Field, Label, Title } from '@/components/ui';
 import { useApp } from '@/contexts/AppContext';
+import { useI18n } from '@/contexts/I18nContext';
 import type { Participant } from '@/lib/types';
 import { colors, fonts, radii, spacing } from '@/lib/theme';
 
@@ -11,6 +12,7 @@ export default function SelectUserScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ code: string; eventPassword?: string; eventName?: string }>();
   const { listJoinParticipants, joinAsGuest } = useApp();
+  const { t } = useI18n();
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [password, setPassword] = useState('');
@@ -26,7 +28,7 @@ export default function SelectUserScreen() {
         const rows = await listJoinParticipants(params.code, params.eventPassword);
         if (!cancelled) setParticipants(rows);
       } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : 'Could not load participants');
+        if (!cancelled) setError(e instanceof Error ? e.message : t('guest.loadError'));
       } finally {
         if (!cancelled) setBooting(false);
       }
@@ -34,7 +36,7 @@ export default function SelectUserScreen() {
     return () => {
       cancelled = true;
     };
-  }, [listJoinParticipants, params.code, params.eventPassword]);
+  }, [listJoinParticipants, params.code, params.eventPassword, t]);
 
   const selected = participants.find((p) => p.id === selectedId);
 
@@ -46,10 +48,17 @@ export default function SelectUserScreen() {
     );
   }
 
+  const roleLabel = (role: string) => {
+    if (role === 'admin' || role === 'host' || role === 'organizer' || role === 'member') {
+      return t(`roles.${role}`);
+    }
+    return role;
+  };
+
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.scroll}>
-      <Title>Who are you?</Title>
-      <Text style={styles.meta}>{params.eventName ?? 'Event'}</Text>
+      <Title>{t('guest.selectTitle')}</Title>
+      <Text style={styles.meta}>{params.eventName ?? t('createEvent.title')}</Text>
 
       <View style={styles.list}>
         {participants.map((p) => {
@@ -61,7 +70,8 @@ export default function SelectUserScreen() {
               style={[styles.person, active && styles.personActive]}>
               <Text style={[styles.personName, active && styles.personNameActive]}>{p.displayName}</Text>
               <Text style={[styles.personHint, active && styles.personHintActive]}>
-                {p.role} · {p.passwordHash ? 'Password required' : 'No password'}
+                {roleLabel(p.role)} ·{' '}
+                {p.passwordHash ? t('guest.passwordRequired') : t('guest.noPassword')}
               </Text>
             </Pressable>
           );
@@ -70,14 +80,19 @@ export default function SelectUserScreen() {
 
       {selected?.passwordHash ? (
         <>
-          <Label>Your password</Label>
-          <Field secureTextEntry value={password} onChangeText={setPassword} placeholder="User password" />
+          <Label>{t('guest.yourPassword')}</Label>
+          <Field
+            secureTextEntry
+            value={password}
+            onChangeText={setPassword}
+            placeholder={t('guest.userPasswordPlaceholder')}
+          />
         </>
       ) : null}
 
       <ErrorText>{error}</ErrorText>
       <Button
-        label="Enter event"
+        label={t('guest.enter')}
         loading={loading}
         disabled={!selectedId}
         onPress={async () => {
@@ -93,13 +108,13 @@ export default function SelectUserScreen() {
             });
             router.replace(`/event/${joined.eventId}`);
           } catch (e) {
-            setError(e instanceof Error ? e.message : 'Could not enter event');
+            setError(e instanceof Error ? e.message : t('guest.enterError'));
           } finally {
             setLoading(false);
           }
         }}
       />
-      <Button label="Back" variant="ghost" onPress={() => router.back()} />
+      <Button label={t('common.back')} variant="ghost" onPress={() => router.back()} />
     </ScrollView>
   );
 }

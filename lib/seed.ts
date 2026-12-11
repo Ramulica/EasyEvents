@@ -1,3 +1,9 @@
+import {
+  atCampDay,
+  CAMPING_ACTIVITIES,
+  CAMPING_EVENT,
+  campingWindow,
+} from './campingSchedule';
 import { createChatId, createId, hashSecret } from './crypto';
 import type { AppData } from './types';
 
@@ -5,7 +11,7 @@ export async function createDemoSeed(): Promise<AppData> {
   const hostId = createId('acc');
   const eventId = createId('evt');
   const hostPassword = await hashSecret('host123');
-  const eventPassword = await hashSecret('camp2026');
+  const eventPassword = null;
 
   const participants = [
     { name: 'Maya Host', password: null as string | null, role: 'admin' as const },
@@ -28,38 +34,10 @@ export async function createDemoSeed(): Promise<AppData> {
     }))
   );
 
-  const day = new Date();
-  day.setHours(9, 0, 0, 0);
-  const activities = [
-    {
-      title: 'Morning Kickoff',
-      description: 'Welcome circle and team assignments.',
-      location: 'Main Lawn',
-      hour: 9,
-      duration: 1,
-      capacity: 40,
-    },
-    {
-      title: 'Kayak Adventure',
-      description: 'Guided paddle around the cove.',
-      location: 'Boat Dock',
-      hour: 11,
-      duration: 2,
-      capacity: 12,
-    },
-    {
-      title: 'Campfire Stories',
-      description: 'Songs, snacks, and storytelling.',
-      location: 'Fire Pit',
-      hour: 19,
-      duration: 2,
-      capacity: 30,
-    },
-  ].map((a) => {
-    const starts = new Date(day);
-    starts.setHours(a.hour, 0, 0, 0);
-    const ends = new Date(starts);
-    ends.setHours(starts.getHours() + a.duration);
+  const { start: campStart, end: campEnd } = campingWindow();
+  const activities = CAMPING_ACTIVITIES.map((a) => {
+    const starts = atCampDay(campStart, a.dayOffset, a.startHour, a.startMinute);
+    const ends = atCampDay(campStart, a.dayOffset, a.endHour, a.endMinute);
     return {
       id: createId('act'),
       eventId,
@@ -111,15 +89,15 @@ export async function createDemoSeed(): Promise<AppData> {
     events: [
       {
         id: eventId,
-        code: 'CAMP26',
-        name: 'Summer Trail Camp',
-        description: 'Three days of outdoor activities, meals, and evening hangouts.',
+        code: CAMPING_EVENT.code,
+        name: CAMPING_EVENT.name,
+        description: CAMPING_EVENT.description,
         hostId,
         tenantId,
         passwordHash: eventPassword,
         chatMode: 'open',
-        startsAt: day.toISOString(),
-        endsAt: new Date(day.getTime() + 3 * 24 * 60 * 60 * 1000).toISOString(),
+        startsAt: campStart.toISOString(),
+        endsAt: campEnd.toISOString(),
         createdAt: new Date().toISOString(),
       },
     ],
@@ -143,8 +121,8 @@ export async function createDemoSeed(): Promise<AppData> {
       {
         id: createId('news'),
         eventId,
-        title: 'Welcome to camp!',
-        body: 'Check the calendar to book Kayak Adventure. Dinner is at 6:30 by the dining hall.',
+        title: 'Welcome to Mountain Trail Camping',
+        body: 'Code TEST123 is live for 7 days starting tomorrow. Open Calendar to book kayak, hikes, and campfires. Dinner is at 18:30 in the dining hall every evening.',
         createdAt: new Date().toISOString(),
         createdByHostId: hostId,
       },

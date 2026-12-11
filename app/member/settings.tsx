@@ -3,8 +3,11 @@ import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { scrollContentStyle } from '@/components/ContentColumn';
+import { LanguageToggle } from '@/components/LanguageToggle';
 import { Avatar, Button, Chip, ErrorText, Field, Label, Title } from '@/components/ui';
 import { useApp } from '@/contexts/AppContext';
+import { useI18n } from '@/contexts/I18nContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { fonts, spacing } from '@/lib/theme';
 
@@ -12,6 +15,7 @@ export default function SettingsScreen() {
   const router = useRouter();
   const { session, currentAccount, updateProfile, signOut } = useApp();
   const { colors, mode, setMode } = useTheme();
+  const { t } = useI18n();
   const [name, setName] = useState(currentAccount?.name ?? '');
   const [avatarUri, setAvatarUri] = useState<string | null>(currentAccount?.avatarUri ?? null);
   const [error, setError] = useState<string | null>(null);
@@ -25,18 +29,18 @@ export default function SettingsScreen() {
     <ScrollView
       style={[styles.root, { backgroundColor: colors.mist }]}
       contentContainerStyle={styles.scroll}>
-      <Title>Account</Title>
-      <Text style={[styles.sub, { color: colors.inkSoft }]}>Profile & settings</Text>
+      <Title>{t('settings.title')}</Title>
+      <Text style={[styles.sub, { color: colors.inkSoft }]}>{t('settings.sub')}</Text>
 
       <View style={styles.avatarBlock}>
         <Avatar name={name || currentAccount.name} uri={avatarUri} size={96} />
         <Button
-          label="Choose profile photo"
+          label={t('settings.photo')}
           variant="secondary"
           onPress={async () => {
             const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
             if (!permission.granted) {
-              setError('Photo permission is needed to set a profile image.');
+              setError(t('settings.photoPermission'));
               return;
             }
             const result = await ImagePicker.launchImageLibraryAsync({
@@ -51,24 +55,27 @@ export default function SettingsScreen() {
           }}
         />
         {avatarUri ? (
-          <Button label="Remove photo" variant="ghost" onPress={() => setAvatarUri(null)} />
+          <Button label={t('settings.removePhoto')} variant="ghost" onPress={() => setAvatarUri(null)} />
         ) : null}
       </View>
 
-      <Label>Display name</Label>
-      <Field value={name} onChangeText={setName} placeholder="Your name" />
-      <Label>Email</Label>
+      <Label>{t('settings.displayName')}</Label>
+      <Field value={name} onChangeText={setName} placeholder={t('auth.namePlaceholder')} />
+      <Label>{t('settings.email')}</Label>
       <Field value={currentAccount.email} editable={false} />
 
-      <Label>Theme</Label>
+      <Label>{t('settings.theme')}</Label>
       <View style={styles.row}>
-        <Chip label="Light" active={mode === 'light'} onPress={() => setMode('light')} />
-        <Chip label="Dark" active={mode === 'dark'} onPress={() => setMode('dark')} />
+        <Chip label={t('common.light')} active={mode === 'light'} onPress={() => setMode('light')} />
+        <Chip label={t('common.dark')} active={mode === 'dark'} onPress={() => setMode('dark')} />
       </View>
+
+      <Label>{t('common.language')}</Label>
+      <LanguageToggle />
 
       <ErrorText>{error}</ErrorText>
       <Button
-        label="Save changes"
+        label={t('common.save')}
         loading={loading}
         onPress={async () => {
           try {
@@ -77,15 +84,15 @@ export default function SettingsScreen() {
             await updateProfile({ name, avatarUri });
             router.back();
           } catch (e) {
-            setError(e instanceof Error ? e.message : 'Could not save profile');
+            setError(e instanceof Error ? e.message : t('settings.saveError'));
           } finally {
             setLoading(false);
           }
         }}
       />
-      <Button label="Back" variant="ghost" onPress={() => router.back()} />
+      <Button label={t('common.back')} variant="ghost" onPress={() => router.back()} />
       <Button
-        label="Sign out"
+        label={t('member.signOut')}
         variant="danger"
         onPress={async () => {
           await signOut();
@@ -98,7 +105,7 @@ export default function SettingsScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  scroll: { padding: spacing.lg, paddingTop: 64, paddingBottom: 40 },
+  scroll: { ...scrollContentStyle },
   sub: {
     fontFamily: fonts.body,
     marginBottom: spacing.lg,
@@ -108,5 +115,5 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
     gap: spacing.sm,
   },
-  row: { flexDirection: 'row', flexWrap: 'wrap', marginTop: spacing.xs },
+  row: { flexDirection: 'row', flexWrap: 'wrap', marginTop: spacing.xs, marginBottom: spacing.md },
 });

@@ -15,12 +15,14 @@ import {
 
 import { Button, Field } from '@/components/ui';
 import { useApp } from '@/contexts/AppContext';
+import { useI18n } from '@/contexts/I18nContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { paramId } from '@/lib/routeParams';
 import { fonts, radii, spacing } from '@/lib/theme';
 import { useEventId } from '@/lib/useEventId';
 
 export default function ConversationScreen() {
+  const { t } = useI18n();
   const { colors } = useTheme();
   const router = useRouter();
   const raw = useLocalSearchParams<{ conversationId: string }>();
@@ -58,11 +60,11 @@ export default function ConversationScreen() {
   }, [conversation, refresh]);
 
   const title = useMemo(() => {
-    if (!conversation || !currentParticipant) return 'Chat';
-    if (conversation.isGroup) return conversation.title || 'Group';
+    if (!conversation || !currentParticipant) return t('chat.title');
+    if (conversation.isGroup) return conversation.title || t('conversation.group');
     const otherId = conversation.participantIds.find((id) => id !== currentParticipant.id);
-    return people.find((p) => p.id === otherId)?.displayName ?? 'Chat';
-  }, [conversation, currentParticipant, people]);
+    return people.find((p) => p.id === otherId)?.displayName ?? t('chat.title');
+  }, [conversation, currentParticipant, people, t]);
 
   const messages = useMemo(
     () =>
@@ -89,9 +91,9 @@ export default function ConversationScreen() {
     return (
       <View style={[styles.centered, { backgroundColor: colors.mist }]}>
         <Text style={{ color: colors.ink, fontFamily: fonts.bodyBold, marginBottom: 12 }}>
-          Could not open this chat
+          {t('conversation.couldNotOpen')}
         </Text>
-        <Button label="Back to chats" onPress={() => router.replace(`/event/${eventId}/chat`)} />
+        <Button label={t('conversation.backToChats')} onPress={() => router.replace(`/event/${eventId}/chat`)} />
       </View>
     );
   }
@@ -120,7 +122,7 @@ export default function ConversationScreen() {
               style={[styles.bubbleWrap, mine ? styles.mineWrap : styles.theirsWrap]}>
               {!mine && conversation.isGroup ? (
                 <Text style={[styles.sender, { color: colors.aqua }]}>
-                  {sender?.displayName ?? 'Someone'}
+                  {sender?.displayName ?? t('conversation.someone')}
                 </Text>
               ) : null}
               <View
@@ -154,10 +156,10 @@ export default function ConversationScreen() {
 
       <View style={[styles.composer, { borderTopColor: colors.line, backgroundColor: colors.white }]}>
         <View style={{ flex: 1 }}>
-          <Field value={draft} onChangeText={setDraft} placeholder="Message" />
+          <Field value={draft} onChangeText={setDraft} placeholder={t('chat.message')} />
         </View>
         <Button
-          label="Send"
+          label={t('chat.send')}
           loading={loading}
           onPress={async () => {
             try {

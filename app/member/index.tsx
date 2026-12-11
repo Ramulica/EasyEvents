@@ -2,14 +2,17 @@ import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { scrollContentStyle } from '@/components/ContentColumn';
 import { Avatar, Button, EmptyState, Title } from '@/components/ui';
 import { useApp } from '@/contexts/AppContext';
+import { useI18n } from '@/contexts/I18nContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { fonts, radii, spacing } from '@/lib/theme';
 
 export default function MemberHomeScreen() {
   const router = useRouter();
   const { colors } = useTheme();
+  const { t, locale } = useI18n();
   const {
     session,
     currentAccount,
@@ -26,29 +29,35 @@ export default function MemberHomeScreen() {
   }
 
   const events = eventsForHost(currentAccount.id);
+  const dateLocale = locale === 'ro' ? 'ro-RO' : 'en-GB';
 
   return (
+    <View style={[styles.shell, { backgroundColor: colors.mist }]}>
     <ScrollView
       style={[styles.root, { backgroundColor: colors.mist }]}
-      contentContainerStyle={styles.scroll}>
+      contentContainerStyle={[styles.scroll, { backgroundColor: colors.mist }]}>
       <View style={styles.topRow}>
         <View style={{ flex: 1 }}>
-          <Text style={[styles.hello, { color: colors.inkSoft }]}>Hi, {currentAccount.name}</Text>
-          <Title>Your events</Title>
+          <Text style={[styles.hello, { color: colors.inkSoft }]}>
+            {t('member.hi', { name: currentAccount.name })}
+          </Text>
+          <Title>{t('member.yourEvents')}</Title>
           <Text style={[styles.tenantLine, { color: colors.aqua }]}>
-            {currentTenant?.name ?? 'Your workspace'}
-            {currentTenant ? ` · ${currentTenant.plan}` : ''}
+            {currentTenant?.name ?? t('member.workspace')}
+            {currentTenant
+              ? ` · ${currentTenant.plan === 'free' ? t('member.planFree') : currentTenant.plan}`
+              : ''}
           </Text>
         </View>
         <Pressable onPress={() => router.push('/member/settings')} style={styles.accountBtn}>
           <Avatar name={currentAccount.name} uri={currentAccount.avatarUri} size={52} />
-          <Text style={[styles.accountLabel, { color: colors.inkSoft }]}>Account</Text>
+          <Text style={[styles.accountLabel, { color: colors.inkSoft }]}>{t('member.account')}</Text>
         </Pressable>
       </View>
 
-      <Button label="Create event" onPress={() => router.push('/member/create-event')} />
+      <Button label={t('member.createEvent')} onPress={() => router.push('/member/create-event')} />
       <Button
-        label={loadingDemo ? 'Creating demo…' : 'Create demo camp'}
+        label={loadingDemo ? t('member.creatingDemo') : t('member.demoCamp')}
         variant="secondary"
         loading={loadingDemo}
         onPress={async () => {
@@ -56,8 +65,11 @@ export default function MemberHomeScreen() {
             setLoadingDemo(true);
             const demo = await loadDemo();
             Alert.alert(
-              'Demo camp ready',
-              `Code: ${demo.code}\nPassword: ${demo.eventPassword}\n\nShare this code — it works in any browser.`
+              t('member.demoReady'),
+              t('member.demoShare', {
+                code: demo.code,
+                password: demo.eventPassword || t('member.demoPasswordNone'),
+              })
             );
           } catch (e) {
             Alert.alert('Demo', e instanceof Error ? e.message : 'Could not create demo');
@@ -69,26 +81,25 @@ export default function MemberHomeScreen() {
 
       <View style={styles.list}>
         {events.length === 0 ? (
-          <EmptyState
-            title="No events yet"
-            body="Create a camp, party, or weekend and add participants by name."
-          />
+          <EmptyState title={t('member.noEventsTitle')} body={t('member.noEventsBody')} />
         ) : (
           events.map((event) => (
             <View
               key={event.id}
               style={[styles.card, { backgroundColor: colors.white, borderColor: colors.line }]}>
               <Text style={[styles.cardTitle, { color: colors.oceanDeep }]}>{event.name}</Text>
-              <Text style={[styles.cardMeta, { color: colors.aqua }]}>Code · {event.code}</Text>
               <Text style={[styles.cardMeta, { color: colors.aqua }]}>
-                {new Date(event.startsAt).toLocaleDateString()} –{' '}
-                {new Date(event.endsAt).toLocaleDateString()}
+                {t('manageEvent.codePrefix', { code: event.code })}
+              </Text>
+              <Text style={[styles.cardMeta, { color: colors.aqua }]}>
+                {new Date(event.startsAt).toLocaleDateString(dateLocale)} –{' '}
+                {new Date(event.endsAt).toLocaleDateString(dateLocale)}
               </Text>
               <Text style={[styles.cardBody, { color: colors.inkSoft }]} numberOfLines={2}>
-                {event.description || 'No description'}
+                {event.description || t('member.noDescription')}
               </Text>
               <Button
-                label="Open event"
+                label={t('member.openEvent')}
                 onPress={async () => {
                   await enterEventAsHost(event.id);
                   router.replace({
@@ -98,7 +109,7 @@ export default function MemberHomeScreen() {
                 }}
               />
               <Button
-                label="Manage people & settings"
+                label={t('member.managePeople')}
                 variant="ghost"
                 onPress={() => router.push(`/member/event/${event.id}`)}
               />
@@ -108,7 +119,7 @@ export default function MemberHomeScreen() {
       </View>
 
       <Button
-        label="Sign out"
+        label={t('member.signOut')}
         variant="ghost"
         onPress={async () => {
           await signOut();
@@ -116,12 +127,14 @@ export default function MemberHomeScreen() {
         }}
       />
     </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  shell: { flex: 1 },
   root: { flex: 1 },
-  scroll: { padding: spacing.lg, paddingTop: 64, paddingBottom: 40 },
+  scroll: { ...scrollContentStyle, flexGrow: 1 },
   topRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',

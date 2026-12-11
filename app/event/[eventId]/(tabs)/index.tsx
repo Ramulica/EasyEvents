@@ -2,8 +2,10 @@ import { format } from 'date-fns';
 import { useRouter } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { scrollContentStyle } from '@/components/ContentColumn';
 import { Chip } from '@/components/ui';
 import { useApp } from '@/contexts/AppContext';
+import { useI18n } from '@/contexts/I18nContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { fonts, radii, spacing } from '@/lib/theme';
 import { useEventId } from '@/lib/useEventId';
@@ -11,6 +13,7 @@ import { useEventId } from '@/lib/useEventId';
 export default function EventHomeScreen() {
   const eventId = useEventId();
   const router = useRouter();
+  const { t } = useI18n();
   const { colors, mode, setMode } = useTheme();
   const {
     currentEvent,
@@ -30,18 +33,18 @@ export default function EventHomeScreen() {
       contentContainerStyle={styles.scroll}>
       <Text style={[styles.kicker, { color: colors.aqua }]}>{currentEvent?.name}</Text>
       <Text style={[styles.hello, { color: colors.oceanDeep }]}>
-        Hey, {currentParticipant?.displayName}
+        {t('eventHome.greeting', { name: currentParticipant?.displayName ?? '' })}
       </Text>
-      <Text style={[styles.sub, { color: colors.inkSoft }]}>Here is what is happening today.</Text>
+      <Text style={[styles.sub, { color: colors.inkSoft }]}>{t('eventHome.todaySub')}</Text>
 
       <View style={styles.themeRow}>
-        <Chip label="Light" active={mode === 'light'} onPress={() => setMode('light')} />
-        <Chip label="Dark" active={mode === 'dark'} onPress={() => setMode('dark')} />
+        <Chip label={t('common.light')} active={mode === 'light'} onPress={() => setMode('light')} />
+        <Chip label={t('common.dark')} active={mode === 'dark'} onPress={() => setMode('dark')} />
       </View>
 
-      <Text style={[styles.section, { color: colors.ink }]}>Up next</Text>
+      <Text style={[styles.section, { color: colors.ink }]}>{t('eventHome.upcoming')}</Text>
       {activities.length === 0 ? (
-        <Text style={[styles.empty, { color: colors.inkSoft }]}>No activities yet. Check back soon.</Text>
+        <Text style={[styles.empty, { color: colors.inkSoft }]}>{t('eventHome.noActivities')}</Text>
       ) : (
         activities.map((activity) => {
           const going = bookingsForActivity(activity.id).length;
@@ -54,15 +57,17 @@ export default function EventHomeScreen() {
               <Text style={[styles.cardMeta, { color: colors.inkSoft }]}>
                 {format(new Date(activity.startsAt), 'EEE · h:mm a')} · {activity.location}
               </Text>
-              <Text style={[styles.cardGoing, { color: colors.coral }]}>{going} going</Text>
+              <Text style={[styles.cardGoing, { color: colors.coral }]}>
+                {going} {t('calendar.going')}
+              </Text>
             </Pressable>
           );
         })
       )}
 
-      <Text style={[styles.section, { color: colors.ink }]}>Announcements</Text>
+      <Text style={[styles.section, { color: colors.ink }]}>{t('eventHome.latestNews')}</Text>
       {news.length === 0 ? (
-        <Text style={[styles.empty, { color: colors.inkSoft }]}>No news yet.</Text>
+        <Text style={[styles.empty, { color: colors.inkSoft }]}>{t('eventHome.noNews')}</Text>
       ) : (
         news.map((item) => (
           <View
@@ -79,7 +84,7 @@ export default function EventHomeScreen() {
           const dest = await leaveEvent();
           router.replace(dest === 'member' ? '/member' : '/');
         }}>
-        <Text style={[styles.leave, { color: colors.inkSoft }]}>Leave event</Text>
+        <Text style={[styles.leave, { color: colors.inkSoft }]}>{t('eventHome.leave')}</Text>
       </Pressable>
     </ScrollView>
   );
@@ -87,7 +92,7 @@ export default function EventHomeScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  scroll: { padding: spacing.lg, paddingTop: 56, paddingBottom: 40 },
+  scroll: { ...scrollContentStyle },
   kicker: {
     fontFamily: fonts.bodyMedium,
     marginBottom: spacing.xs,

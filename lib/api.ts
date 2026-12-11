@@ -1,4 +1,10 @@
 import {
+  atCampDay,
+  CAMPING_ACTIVITIES,
+  CAMPING_EVENT,
+  campingWindow,
+} from './campingSchedule';
+import {
   mapActivity,
   mapAnnouncement,
   mapBooking,
@@ -578,14 +584,48 @@ export async function loadAppSnapshot(options?: {
 }
 
 export async function seedDemoForCurrentHost() {
-  const event = await createEvent({
-    name: 'Summer Trail Camp',
-    description: 'Three days of outdoor activities, meals, and evening hangouts.',
-    password: 'camp2026',
-    chatMode: 'open',
-    startsAt: new Date().toISOString(),
-    endsAt: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString(),
-  });
+  const supabase = requireSupabase();
+  const { start, end } = campingWindow();
+
+  // Prefer refreshing TEST123 if it already exists for this host
+  let event: EventRecord | null = null;
+  const existing = await findEventByCode(CAMPING_EVENT.code);
+  if (existing) {
+    const { data, error } = await supabase
+      .from('events')
+      .update({
+        name: CAMPING_EVENT.name,
+        description: CAMPING_EVENT.description,
+        chat_mode: 'open',
+        password_hash: null,
+        starts_at: start.toISOString(),
+        ends_at: end.toISOString(),
+      })
+      .eq('id', existing.id)
+      .select('*')
+      .maybeSingle();
+    if (error) throw rpcError(error, 'Could not update TEST123 camping event');
+    if (data) event = mapEvent(data);
+  }
+
+  if (!event) {
+    event = await createEvent({
+      name: CAMPING_EVENT.name,
+      description: CAMPING_EVENT.description,
+      password: CAMPING_EVENT.password,
+      chatMode: 'open',
+      startsAt: start.toISOString(),
+      endsAt: end.toISOString(),
+    });
+
+    const { error: codeError } = await supabase
+      .from('events')
+      .update({ code: CAMPING_EVENT.code })
+      .eq('id', event.id);
+    if (!codeError) {
+      event = { ...event, code: CAMPING_EVENT.code };
+    }
+  }
 
   const people = [
     { name: 'Alex Rivera', role: 'host' as const, password: 'alex123' },
@@ -594,7 +634,10 @@ export async function seedDemoForCurrentHost() {
     { name: 'Casey Kim', role: 'member' as const, password: undefined },
   ];
 
+  const existingPeople = await listEventPeople(event.id);
+  const names = new Set(existingPeople.map((p) => p.displayName.toLowerCase()));
   for (const person of people) {
+    if (names.has(person.name.toLowerCase())) continue;
     await addParticipant({
       eventId: event.id,
       displayName: person.name,
@@ -603,32 +646,38 @@ export async function seedDemoForCurrentHost() {
     });
   }
 
-  const kickoff = await addActivity({
-    eventId: event.id,
-    title: 'Morning Kickoff',
-    description: 'Welcome circle and team assignments.',
-    location: 'Main Lawn',
-    startsAt: new Date(new Date().setHours(9, 0, 0, 0)).toISOString(),
-    endsAt: new Date(new Date().setHours(10, 0, 0, 0)).toISOString(),
-    capacity: 40,
+  // Replace schedule so re-running demo stays clean
+  const { error: clearError } = await supabase.rpc('clear_event_activities', {
+    p_event_id: event.id,
   });
-  void kickoff;
+  if (clearError) {
+    // Fallback if SQL helper not applied yet
+    await supabase.from('activities').delete().eq('event_id', event.id);
+  }
 
-  await addActivity({
-    eventId: event.id,
-    title: 'Kayak Adventure',
-    description: 'Guided paddle around the cove.',
-    location: 'Boat Dock',
-    startsAt: new Date(new Date().setHours(11, 0, 0, 0)).toISOString(),
-    endsAt: new Date(new Date().setHours(13, 0, 0, 0)).toISOString(),
-    capacity: 12,
-  });
+  for (const item of CAMPING_ACTIVITIES) {
+    const startsAt = atCampDay(start, item.dayOffset, item.startHour, item.startMinute);
+    const endsAt = atCampDay(start, item.dayOffset, item.endHour, item.endMinute);
+    await addActivity({
+      eventId: event.id,
+      title: item.title,
+      description: item.description,
+      location: item.location,
+      startsAt: startsAt.toISOString(),
+      endsAt: endsAt.toISOString(),
+      capacity: item.capacity,
+    });
+  }
 
   await addAnnouncement({
     eventId: event.id,
-    title: 'Welcome to camp!',
-    body: 'Check the calendar to book Kayak Adventure. Dinner is at 6:30 by the dining hall.',
+    title: 'Welcome to Mountain Trail Camping',
+    body: 'Code TEST123 is live for 7 days starting tomorrow. Open Calendar to book kayak, hikes, and campfires. Dinner is at 18:30 in the dining hall every evening.',
   });
 
-  return { code: event.code, eventPassword: 'camp2026', eventId: event.id };
+  return {
+    code: event.code,
+    eventPassword: CAMPING_EVENT.password ?? '',
+    eventId: event.id,
+  };
 }

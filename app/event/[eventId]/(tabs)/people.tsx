@@ -1,13 +1,17 @@
 import { format } from 'date-fns';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { scrollContentStyle } from '@/components/ContentColumn';
 import { Avatar, EmptyState } from '@/components/ui';
 import { useApp } from '@/contexts/AppContext';
+import { useI18n } from '@/contexts/I18nContext';
 import { useTheme } from '@/contexts/ThemeContext';
+import type { TranslationKey } from '@/lib/i18n';
 import { fonts, radii, spacing } from '@/lib/theme';
 import { useEventId } from '@/lib/useEventId';
 
 export default function PeopleScreen() {
+  const { t } = useI18n();
   const { colors } = useTheme();
   const eventId = useEventId();
   const { activitiesForEvent, bookingsForActivity, participantsForEvent } = useApp();
@@ -19,27 +23,32 @@ export default function PeopleScreen() {
     <ScrollView
       style={[styles.root, { backgroundColor: colors.mist }]}
       contentContainerStyle={styles.scroll}>
-      <Text style={[styles.title, { color: colors.oceanDeep }]}>Who’s going</Text>
-      <Text style={[styles.sub, { color: colors.inkSoft }]}>See who booked each activity.</Text>
+      <Text style={[styles.title, { color: colors.oceanDeep }]}>{t('going.title')}</Text>
+      <Text style={[styles.sub, { color: colors.inkSoft }]}>{t('going.sub')}</Text>
 
-      <Text style={[styles.section, { color: colors.ink }]}>Everyone</Text>
+      <Text style={[styles.section, { color: colors.ink }]}>{t('going.everyone')}</Text>
       {participants.map((p) => (
         <View key={p.id} style={styles.personRow}>
           <Avatar name={p.displayName} uri={p.avatarUri} size={36} />
           <View>
             <Text style={[styles.person, { color: colors.oceanDeep }]}>{p.displayName}</Text>
-            <Text style={[styles.role, { color: colors.inkSoft }]}>{p.role}</Text>
+            <Text style={[styles.role, { color: colors.inkSoft }]}>
+              {t(`roles.${p.role}` as TranslationKey)}
+            </Text>
           </View>
         </View>
       ))}
 
       {activities.length === 0 ? (
-        <EmptyState title="No activities yet" body="Once activities are added, bookings show up here." />
+        <EmptyState title={t('going.noActivitiesTitle')} body={t('going.noActivitiesBody')} />
       ) : (
         activities.map((activity) => {
           const bookings = bookingsForActivity(activity.id);
           const names = bookings
-            .map((b) => participants.find((p) => p.id === b.participantId)?.displayName ?? 'Guest')
+            .map(
+              (b) =>
+                participants.find((p) => p.id === b.participantId)?.displayName ?? t('going.guest')
+            )
             .sort();
 
           return (
@@ -51,7 +60,7 @@ export default function PeopleScreen() {
                 {format(new Date(activity.startsAt), 'EEE · h:mm a')}
               </Text>
               {names.length === 0 ? (
-                <Text style={[styles.empty, { color: colors.inkSoft }]}>Nobody booked yet</Text>
+                <Text style={[styles.empty, { color: colors.inkSoft }]}>{t('going.nobodyBooked')}</Text>
               ) : (
                 names.map((name) => (
                   <Text key={name} style={[styles.person, { color: colors.oceanDeep }]}>
@@ -69,7 +78,7 @@ export default function PeopleScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  scroll: { padding: spacing.lg, paddingTop: 56, paddingBottom: 40 },
+  scroll: { ...scrollContentStyle },
   title: { fontFamily: fonts.displayMedium, fontSize: 30 },
   sub: { fontFamily: fonts.body, marginBottom: spacing.lg },
   card: {

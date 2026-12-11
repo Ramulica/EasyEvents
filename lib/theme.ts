@@ -17,43 +17,44 @@ export type ThemeColors = {
   heroGradient: [string, string, string];
 };
 
+/** Soft moss daylight — warm-gray greens, low glare. */
 export const lightColors: ThemeColors = {
-  ink: '#13262F',
-  inkSoft: '#3A5360',
-  mist: '#F3F8F7',
-  white: '#FFFFFF',
-  ocean: '#0B4F5C',
-  oceanDeep: '#083944',
-  aqua: '#1FA6A0',
-  aquaSoft: '#D7F3F1',
-  coral: '#E85D4C',
-  coralSoft: '#FDE8E4',
-  sand: '#E8DFD0',
-  line: '#D5E2E0',
-  success: '#1F8A70',
-  danger: '#C0392B',
-  warning: '#C9852C',
-  heroGradient: ['#0B4F5C', '#1FA6A0', '#E85D4C'],
+  ink: '#2C3330',
+  inkSoft: '#6A736E',
+  mist: '#E5E8E4',
+  white: '#F2F4F1',
+  ocean: '#5A7068',
+  oceanDeep: '#3E4F48',
+  aqua: '#6F8B80',
+  aquaSoft: '#D9E3DE',
+  coral: '#B88878',
+  coralSoft: '#EDE3DE',
+  sand: '#E2DFD6',
+  line: '#CDD4CF',
+  success: '#5E9478',
+  danger: '#B87474',
+  warning: '#B89655',
+  heroGradient: ['#5A7068', '#6F8B80', '#B88878'],
 };
 
+/** Soft forest dusk — deep green-gray, never stark black/white. */
 export const darkColors: ThemeColors = {
-  ink: '#E8F2F1',
-  inkSoft: '#9BB4BC',
-  mist: '#0A1216',
-  white: '#142027',
-  ocean: '#2F9E96',
-  oceanDeep: '#D5EFEC',
-  aqua: '#4EC9C1',
-  aquaSoft: '#11343A',
-  // Soft teal primary for dark mode (replaces coral/orange CTAs)
-  coral: '#3DB8A8',
-  coralSoft: '#16363A',
-  sand: '#1C2A31',
-  line: '#2A3B43',
-  success: '#45C4A0',
-  danger: '#E07A7A',
-  warning: '#D2B06A',
-  heroGradient: ['#0A1216', '#12353A', '#2F9E96'],
+  ink: '#DCE2DC',
+  inkSoft: '#9AA39B',
+  mist: '#171C19',
+  white: '#222925',
+  ocean: '#8FA88A',
+  oceanDeep: '#DCE2DC',
+  aqua: '#A3B8A8',
+  aquaSoft: '#2A332E',
+  coral: '#C4A286',
+  coralSoft: '#2C2620',
+  sand: '#1E2621',
+  line: '#333C36',
+  success: '#7BB894',
+  danger: '#C88A8A',
+  warning: '#C4B06A',
+  heroGradient: ['#171C19', '#1E2A24', '#3A4F44'],
 };
 
 /** Default light palette for module-level StyleSheets; prefer useTheme() in components. */
@@ -66,6 +67,11 @@ export const spacing = {
   lg: 24,
   xl: 32,
   xxl: 48,
+};
+
+/** Comfortable content column for web + phone (not phone-narrow on desktop). */
+export const layout = {
+  maxContentWidth: 880,
 };
 
 export const radii = {
@@ -85,10 +91,10 @@ export const fonts = {
 
 export const shadows = {
   soft: {
-    shadowColor: '#083944',
-    shadowOpacity: 0.08,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 3,
+    shadowColor: '#2C3330',
+    shadowOpacity: 0.06,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 2,
   },
 };

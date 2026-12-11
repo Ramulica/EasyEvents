@@ -3,8 +3,10 @@ import { Redirect, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { scrollContentStyle } from '@/components/ContentColumn';
 import { Avatar, Button, EmptyState, ErrorText, Field, Label } from '@/components/ui';
 import { useApp } from '@/contexts/AppContext';
+import { useI18n } from '@/contexts/I18nContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { fonts, radii, spacing } from '@/lib/theme';
 import { useEventId } from '@/lib/useEventId';
@@ -12,6 +14,7 @@ import { useEventId } from '@/lib/useEventId';
 type Tab = 'add' | 'requests' | 'incoming';
 
 export default function ContactsScreen() {
+  const { t } = useI18n();
   const { colors } = useTheme();
   const router = useRouter();
   const eventId = useEventId();
@@ -64,7 +67,7 @@ export default function ContactsScreen() {
         <Pressable onPress={() => router.back()} style={styles.backBtn}>
           <Ionicons name="chevron-back" size={24} color={colors.ink} />
         </Pressable>
-        <Text style={[styles.title, { color: colors.ink }]}>Add users</Text>
+        <Text style={[styles.title, { color: colors.ink }]}>{t('contacts.title')}</Text>
         {incoming.length > 0 ? (
           <View style={[styles.dot, { backgroundColor: colors.coral }]} />
         ) : (
@@ -75,9 +78,9 @@ export default function ContactsScreen() {
       <View style={styles.tabs}>
         {(
           [
-            ['incoming', 'Applications'],
-            ['requests', 'Requests'],
-            ['add', 'Add'],
+            ['incoming', t('contacts.tabIncoming')],
+            ['requests', t('contacts.tabRequests')],
+            ['add', t('contacts.tabAdd')],
           ] as [Tab, string][]
         ).map(([id, label]) => {
           const active = tab === id;
@@ -106,13 +109,13 @@ export default function ContactsScreen() {
         {tab === 'add' ? (
           <View>
             <Text style={[styles.hint, { color: colors.inkSoft }]}>
-              Your chat ID is {me?.chatId}. Ask someone for theirs, then invite them.
+              {t('contacts.hint', { id: me?.chatId ?? '' })}
             </Text>
-            <Label>Their chat ID</Label>
+            <Label>{t('contacts.theirId')}</Label>
             <Field value={chatId} onChangeText={setChatId} placeholder="e.g. 587835" />
             <ErrorText>{error}</ErrorText>
             <Button
-              label="Send invite"
+              label={t('contacts.sendInvite')}
               loading={loading}
               onPress={async () => {
                 try {
@@ -134,7 +137,7 @@ export default function ContactsScreen() {
 
         {tab === 'requests' ? (
           outgoing.length === 0 ? (
-            <EmptyState title="No pending requests" body="Invites you sent will show here until accepted." />
+            <EmptyState title={t('contacts.noPending')} body={t('contacts.noPendingBody')} />
           ) : (
             outgoing.map((invite) => {
               const person = people.find((p) => p.id === invite.toParticipantId);
@@ -145,9 +148,9 @@ export default function ContactsScreen() {
                   <Avatar name={person?.displayName ?? '?'} uri={person?.avatarUri} size={40} />
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.name, { color: colors.ink }]}>
-                      {person?.displayName ?? 'Unknown'}
+                      {person?.displayName ?? t('contacts.unknown')}
                     </Text>
-                    <Text style={{ color: colors.inkSoft, fontFamily: fonts.body }}>Waiting…</Text>
+                    <Text style={{ color: colors.inkSoft, fontFamily: fonts.body }}>{t('contacts.waiting')}</Text>
                   </View>
                 </View>
               );
@@ -157,10 +160,7 @@ export default function ContactsScreen() {
 
         {tab === 'incoming' ? (
           incoming.length === 0 ? (
-            <EmptyState
-              title="No applications"
-              body="When someone invites you with your chat ID, they appear here."
-            />
+            <EmptyState title={t('contacts.noApplications')} body={t('contacts.noApplicationsBody')} />
           ) : (
             incoming.map((invite) => {
               const person = people.find((p) => p.id === invite.fromParticipantId);
@@ -171,10 +171,10 @@ export default function ContactsScreen() {
                   <Avatar name={person?.displayName ?? '?'} uri={person?.avatarUri} size={40} />
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.name, { color: colors.ink }]}>
-                      {person?.displayName ?? 'Unknown'}
+                      {person?.displayName ?? t('contacts.unknown')}
                     </Text>
                     <Text style={{ color: colors.inkSoft, fontFamily: fonts.body }}>
-                      wants to chat · ID {person?.chatId}
+                      {t('contacts.wantsToChat', { id: person?.chatId ?? '' })}
                     </Text>
                   </View>
                   <Pressable
@@ -223,7 +223,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     alignItems: 'center',
   },
-  scroll: { padding: spacing.lg, paddingBottom: 40 },
+  scroll: { ...scrollContentStyle },
   hint: { fontFamily: fonts.body, marginBottom: spacing.md, lineHeight: 20 },
   card: {
     borderWidth: 1,

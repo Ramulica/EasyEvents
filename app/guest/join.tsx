@@ -4,11 +4,13 @@ import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text } from 're
 
 import { BrandMark, Button, ErrorText, Field, Label, Title } from '@/components/ui';
 import { useApp } from '@/contexts/AppContext';
+import { useI18n } from '@/contexts/I18nContext';
 import { colors, fonts, spacing } from '@/lib/theme';
 
 export default function GuestJoinScreen() {
   const router = useRouter();
   const { findEventByCode, listJoinParticipants } = useApp();
+  const { t } = useI18n();
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -20,35 +22,32 @@ export default function GuestJoinScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={styles.scroll}>
         <BrandMark size="sm" />
-        <Title>Join an event</Title>
-        <Text style={styles.note}>
-          Enter the shared event code. Works across browsers once Supabase is connected.
-        </Text>
-        <Label>Event code</Label>
+        <Title>{t('guest.joinTitle')}</Title>
+        <Text style={styles.note}>{t('guest.joinNote')}</Text>
+        <Label>{t('guest.code')}</Label>
         <Field
           autoCapitalize="characters"
           value={code}
           onChangeText={setCode}
-          placeholder="e.g. CAMP26"
+          placeholder={t('guest.codePlaceholder')}
         />
-        <Label>Event password (if required)</Label>
+        <Label>{t('guest.eventPassword')}</Label>
         <Field
           secureTextEntry
           value={password}
           onChangeText={setPassword}
-          placeholder="Leave blank if none"
+          placeholder={t('guest.eventPasswordPlaceholder')}
         />
         <ErrorText>{error}</ErrorText>
         <Button
-          label="Continue"
+          label={t('guest.continue')}
           loading={loading}
           onPress={async () => {
             try {
               setLoading(true);
               setError(null);
               const event = await findEventByCode(code);
-              if (!event) throw new Error('Event not found. Check the code and try again.');
-              // Validates event password server-side
+              if (!event) throw new Error(t('guest.notFound'));
               await listJoinParticipants(event.code, password);
               router.push({
                 pathname: '/guest/select-user',
@@ -59,13 +58,13 @@ export default function GuestJoinScreen() {
                 },
               });
             } catch (e) {
-              setError(e instanceof Error ? e.message : 'Could not join');
+              setError(e instanceof Error ? e.message : t('guest.joinError'));
             } finally {
               setLoading(false);
             }
           }}
         />
-        <Button label="Back" variant="ghost" onPress={() => router.back()} />
+        <Button label={t('common.back')} variant="ghost" onPress={() => router.back()} />
       </ScrollView>
     </KeyboardAvoidingView>
   );
