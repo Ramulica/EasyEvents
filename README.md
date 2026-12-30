@@ -14,14 +14,25 @@ Each membership account owns a **tenant workspace**:
 - Guests still join with an event **code** (no tenant login needed)
 - Ready for paid plans later (`tenants.plan`: `free` | `pro` | `enterprise`)
 
-Run this migration in the Supabase SQL Editor after older schema/fixes:
+**Database:** one file upgrades an existing project. In the Supabase **SQL Editor**, paste the whole of `supabase/upgrade_v2.sql` and Run. It is safe to run more than once. It replaces every older `supabase/fix_*.sql`.
 
-`supabase/fix_tenants.sql`
+If the project never ran `supabase/fix_roles_step1_enum.sql`, run that file first (Postgres needs the new role names committed before they can be used).
+
+A new project: run `supabase/schema.sql`, then `supabase/upgrade_v2.sql`.
+
+The upgrade creates the private Storage bucket `event-files` (photos, PDFs and chat files, served with signed links) and the plan limits in `plan_limits`. The free plan is 10 events, 200 people per event, 250 MB of files per event, 10 MB per file.
+
+What changes for people after the upgrade:
+
+- The owner of an event cannot be joined with the event code. The owner signs in with their account.
+- Hosts and helpers always need their own password. A helper who had none must get one before they can enter.
+- Guests can still join with the code. They can set a password on their own name from **My profile**.
+- Private details (phone, food, health, emergency contact, organiser notes) are visible only to the person and to hosts and helpers. Another guest sees contact details only if that person chose to share them.
 
 ## 1. Create a free Supabase project
 
 1. Go to [https://supabase.com](https://supabase.com) and create a project
-2. Open **SQL Editor** → run `supabase/schema.sql`, then any `supabase/fix_*.sql` you need (including `fix_tenants.sql`)
+2. Open **SQL Editor** → run `supabase/schema.sql`, then `supabase/upgrade_v2.sql`
 3. Enable anonymous guests: **Authentication → Providers → Anonymous → Enable**
 4. For easy testing, turn **Confirm email** Off
 5. Copy Project URL + `anon` key from **Project Settings → API**
@@ -74,10 +85,10 @@ Open http://localhost:3000
 
 ## App flows
 
-- **Member**: sign up → personal tenant workspace → create events → add people/roles → open event
-- **Guest**: event code → password → pick name → optional user password
-- **Manage**: people, chat mode, theme, activities, news
-- **Account**: profile name + photo
+- **Member**: sign up → personal tenant workspace → create events → open event
+- **Guest**: event code → event password if the event has one → pick name → name password if that name has one
+- **Manage**: people and rooms, check-in, lists to download, activities, guide cards and updates (with photos and PDFs), event details, invites and access
+- **Account**: profile name, photo, theme and language
 
 ## Notes
 

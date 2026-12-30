@@ -1,22 +1,35 @@
-import { Ionicons } from '@expo/vector-icons';
-import { Redirect, useRouter } from 'expo-router';
+import { Redirect } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { scrollContentStyle } from '@/components/ContentColumn';
-import { Avatar, Button, EmptyState, ErrorText, Field, Label } from '@/components/ui';
+import { pageScrollStyle } from '@/components/ContentColumn';
+import {
+  Avatar,
+  Button,
+  Card,
+  EmptyState,
+  ErrorText,
+  Field,
+  Hint,
+  IconButton,
+  Label,
+  Notice,
+  ScreenHeader,
+  Segmented,
+} from '@/components/ui';
 import { useApp } from '@/contexts/AppContext';
 import { useI18n } from '@/contexts/I18nContext';
 import { useTheme } from '@/contexts/ThemeContext';
-import { fonts, radii, spacing } from '@/lib/theme';
+import { errorMessage } from '@/lib/confirm';
+import { fonts, spacing } from '@/lib/theme';
 import { useEventId } from '@/lib/useEventId';
 
 type Tab = 'add' | 'requests' | 'incoming';
 
+/** Private chat mode: people connect by sharing their chat ID before they can message. */
 export default function ContactsScreen() {
   const { t } = useI18n();
   const { colors } = useTheme();
-  const router = useRouter();
   const eventId = useEventId();
   const {
     currentEvent,
@@ -30,29 +43,24 @@ export default function ContactsScreen() {
   const [tab, setTab] = useState<Tab>('incoming');
   const [chatId, setChatId] = useState('');
   const [loading, setLoading] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
-  const people = participantsForEvent(eventId);
+  const people = useMemo(() => participantsForEvent(eventId), [participantsForEvent, eventId]);
   const me = currentParticipant;
 
   const outgoing = useMemo(
     () =>
       data.invites.filter(
-        (i) =>
-          i.eventId === eventId &&
-          i.fromParticipantId === me?.id &&
-          i.status === 'pending'
+        (i) => i.eventId === eventId && i.fromParticipantId === me?.id && i.status === 'pending'
       ),
     [data.invites, eventId, me?.id]
   );
-
   const incoming = useMemo(
     () =>
       data.invites.filter(
-        (i) =>
-          i.eventId === eventId &&
-          i.toParticipantId === me?.id &&
-          i.status === 'pending'
+        (i) => i.eventId === eventId && i.toParticipantId === me?.id && i.status === 'pending'
       ),
     [data.invites, eventId, me?.id]
   );
@@ -61,72 +69,66 @@ export default function ContactsScreen() {
     return <Redirect href={`/event/${eventId}/chat`} />;
   }
 
+  const respond = async (inviteId: string, accept: boolean) => {
+    try {
+      setError(null);
+      setBusyId(inviteId);
+      await respondToInvite(inviteId, accept);
+    } catch (e) {
+      setError(errorMessage(e, t('common.error')));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   return (
-    <View style={[styles.root, { backgroundColor: colors.mist }]}>
-      <View style={[styles.topBar, { borderBottomColor: colors.line, backgroundColor: colors.white }]}>
-        <Pressable onPress={() => router.back()} style={styles.backBtn}>
-          <Ionicons name="chevron-back" size={24} color={colors.ink} />
-        </Pressable>
-        <Text style={[styles.title, { color: colors.ink }]}>{t('contacts.title')}</Text>
-        {incoming.length > 0 ? (
-          <View style={[styles.dot, { backgroundColor: colors.coral }]} />
-        ) : (
-          <View style={{ width: 10 }} />
-        )}
-      </View>
+    <View style={{ flex: 1, backgroundColor: colors.mist }}>
+      <ScreenHeader title={t('contacts.title')} fallback={`/event/${eventId}/chat`} />
+      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        <Segmented
+          value={tab}
+          onChange={(next) => {
+            setTab(next);
+            setError(null);
+            setNotice(null);
+          }}
+          options={[
+            { value: 'incoming', label: t('contacts.tabIncoming'), badge: incoming.length || undefined },
+            { value: 'requests', label: t('contacts.tabRequests'), badge: outgoing.length || undefined },
+            { value: 'add', label: t('contacts.tabAdd') },
+          ]}
+        />
+        <View style={{ height: spacing.md }} />
 
-      <View style={styles.tabs}>
-        {(
-          [
-            ['incoming', t('contacts.tabIncoming')],
-            ['requests', t('contacts.tabRequests')],
-            ['add', t('contacts.tabAdd')],
-          ] as [Tab, string][]
-        ).map(([id, label]) => {
-          const active = tab === id;
-          const count = id === 'incoming' ? incoming.length : id === 'requests' ? outgoing.length : 0;
-          return (
-            <Pressable
-              key={id}
-              onPress={() => setTab(id)}
-              style={[
-                styles.tab,
-                {
-                  backgroundColor: active ? colors.ocean : colors.white,
-                  borderColor: colors.line,
-                },
-              ]}>
-              <Text style={{ color: active ? '#fff' : colors.ink, fontFamily: fonts.bodyBold }}>
-                {label}
-                {count ? ` (${count})` : ''}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-
-      <ScrollView contentContainerStyle={styles.scroll}>
         {tab === 'add' ? (
           <View>
-            <Text style={[styles.hint, { color: colors.inkSoft }]}>
-              {t('contacts.hint', { id: me?.chatId ?? '' })}
-            </Text>
+            <Hint>{t('contacts.hint', { id: me?.chatId ?? '' })}</Hint>
             <Label>{t('contacts.theirId')}</Label>
-            <Field value={chatId} onChangeText={setChatId} placeholder="e.g. 587835" />
+            <Field
+              value={chatId}
+              onChangeText={setChatId}
+              placeholder="587835"
+              keyboardType="number-pad"
+              autoCapitalize="none"
+              maxLength={12}
+            />
             <ErrorText>{error}</ErrorText>
+            <Notice>{notice}</Notice>
             <Button
               label={t('contacts.sendInvite')}
+              icon="paper-plane-outline"
               loading={loading}
               onPress={async () => {
                 try {
                   setLoading(true);
                   setError(null);
-                  if (!chatId.trim()) throw new Error('Enter a chat ID');
+                  setNotice(null);
+                  if (!chatId.trim()) throw new Error(t('contacts.enterId'));
                   await sendChatInviteByCode(chatId.trim());
                   setChatId('');
-                  setTab('requests');
+                  setNotice(t('contacts.sent'));
                 } catch (e) {
-                  setError(e instanceof Error ? e.message : 'Could not invite');
+                  setError(errorMessage(e, t('common.error')));
                 } finally {
                   setLoading(false);
                 }
@@ -137,60 +139,68 @@ export default function ContactsScreen() {
 
         {tab === 'requests' ? (
           outgoing.length === 0 ? (
-            <EmptyState title={t('contacts.noPending')} body={t('contacts.noPendingBody')} />
+            <EmptyState icon="time-outline" title={t('contacts.noPending')} body={t('contacts.noPendingBody')} />
           ) : (
             outgoing.map((invite) => {
               const person = people.find((p) => p.id === invite.toParticipantId);
               return (
-                <View
-                  key={invite.id}
-                  style={[styles.card, { backgroundColor: colors.white, borderColor: colors.line }]}>
+                <Card key={invite.id} style={styles.card}>
                   <Avatar name={person?.displayName ?? '?'} uri={person?.avatarUri} size={40} />
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.name, { color: colors.ink }]}>
                       {person?.displayName ?? t('contacts.unknown')}
                     </Text>
-                    <Text style={{ color: colors.inkSoft, fontFamily: fonts.body }}>{t('contacts.waiting')}</Text>
+                    <Text style={[styles.meta, { color: colors.inkSoft }]}>{t('contacts.waiting')}</Text>
                   </View>
-                </View>
+                </Card>
               );
             })
           )
         ) : null}
 
         {tab === 'incoming' ? (
-          incoming.length === 0 ? (
-            <EmptyState title={t('contacts.noApplications')} body={t('contacts.noApplicationsBody')} />
-          ) : (
-            incoming.map((invite) => {
-              const person = people.find((p) => p.id === invite.fromParticipantId);
-              return (
-                <View
-                  key={invite.id}
-                  style={[styles.card, { backgroundColor: colors.white, borderColor: colors.line }]}>
-                  <Avatar name={person?.displayName ?? '?'} uri={person?.avatarUri} size={40} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.name, { color: colors.ink }]}>
-                      {person?.displayName ?? t('contacts.unknown')}
-                    </Text>
-                    <Text style={{ color: colors.inkSoft, fontFamily: fonts.body }}>
-                      {t('contacts.wantsToChat', { id: person?.chatId ?? '' })}
-                    </Text>
-                  </View>
-                  <Pressable
-                    onPress={() => respondToInvite(invite.id, true)}
-                    style={[styles.accept, { backgroundColor: colors.ocean }]}>
-                    <Ionicons name="checkmark" size={18} color="#fff" />
-                  </Pressable>
-                  <Pressable
-                    onPress={() => respondToInvite(invite.id, false)}
-                    style={[styles.decline, { borderColor: colors.danger }]}>
-                    <Ionicons name="close" size={18} color={colors.danger} />
-                  </Pressable>
-                </View>
-              );
-            })
-          )
+          <>
+            <ErrorText>{error}</ErrorText>
+            {incoming.length === 0 ? (
+              <EmptyState
+                icon="mail-open-outline"
+                title={t('contacts.noApplications')}
+                body={t('contacts.noApplicationsBody')}
+              />
+            ) : (
+              incoming.map((invite) => {
+                const person = people.find((p) => p.id === invite.fromParticipantId);
+                return (
+                  <Card key={invite.id} style={styles.card}>
+                    <Avatar name={person?.displayName ?? '?'} uri={person?.avatarUri} size={40} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.name, { color: colors.ink }]}>
+                        {person?.displayName ?? t('contacts.unknown')}
+                      </Text>
+                      <Text style={[styles.meta, { color: colors.inkSoft }]}>
+                        {t('contacts.wantsToChat', { id: person?.chatId ?? '' })}
+                      </Text>
+                    </View>
+                    <IconButton
+                      icon="checkmark"
+                      tone="success"
+                      filled
+                      label={t('contacts.accept')}
+                      disabled={busyId === invite.id}
+                      onPress={() => respond(invite.id, true)}
+                    />
+                    <IconButton
+                      icon="close"
+                      tone="danger"
+                      label={t('contacts.decline')}
+                      disabled={busyId === invite.id}
+                      onPress={() => respond(invite.id, false)}
+                    />
+                  </Card>
+                );
+              })
+            )}
+          </>
         ) : null}
       </ScrollView>
     </View>
@@ -198,56 +208,8 @@ export default function ContactsScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
-  topBar: {
-    paddingTop: 52,
-    paddingBottom: spacing.sm,
-    paddingHorizontal: spacing.md,
-    borderBottomWidth: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  backBtn: { padding: 4 },
-  title: { fontFamily: fonts.bodyBold, fontSize: 18, flex: 1 },
-  dot: { width: 10, height: 10, borderRadius: 5 },
-  tabs: {
-    flexDirection: 'row',
-    gap: 8,
-    padding: spacing.md,
-  },
-  tab: {
-    flex: 1,
-    borderWidth: 1,
-    borderRadius: radii.md,
-    paddingVertical: 10,
-    alignItems: 'center',
-  },
-  scroll: { ...scrollContentStyle },
-  hint: { fontFamily: fonts.body, marginBottom: spacing.md, lineHeight: 20 },
-  card: {
-    borderWidth: 1,
-    borderRadius: radii.lg,
-    padding: spacing.md,
-    marginBottom: spacing.sm,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  name: { fontFamily: fonts.bodyBold },
-  accept: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  decline: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  scroll: { ...pageScrollStyle, paddingTop: spacing.md },
+  card: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  name: { fontFamily: fonts.bodyBold, fontSize: 15 },
+  meta: { fontFamily: fonts.body, fontSize: 13, marginTop: 2 },
 });

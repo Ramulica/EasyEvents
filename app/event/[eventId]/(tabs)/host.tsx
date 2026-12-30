@@ -1,403 +1,308 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { scrollContentStyle } from '@/components/ContentColumn';
-import { MultiSelectField, SelectField } from '@/components/SelectControls';
+import { pageScrollStyle } from '@/components/ContentColumn';
 import {
-  ActionRow,
-  Avatar,
-  Button,
   EmptyState,
   ErrorText,
-  Field,
-  Label,
-  ModalSheet,
-  Title,
+  FadeIn,
+  ListRow,
+  Notice,
+  SectionHeader,
+  StatTile,
 } from '@/components/ui';
 import { useApp } from '@/contexts/AppContext';
 import { useI18n } from '@/contexts/I18nContext';
 import { useTheme } from '@/contexts/ThemeContext';
+import { confirmAction, errorMessage } from '@/lib/confirm';
+import { useFormat } from '@/lib/format';
 import type { TranslationKey } from '@/lib/i18n';
-import { assignableRoles } from '@/lib/roles';
-import type { ChatMode, ParticipantRole } from '@/lib/types';
-import { fonts, radii, spacing } from '@/lib/theme';
+import { exportGuestList, exportRoomingList, exportSignUps } from '@/lib/reports';
+import { shareInvite } from '@/lib/shareInvite';
+import { formatStay } from '@/lib/stay';
+import { fonts, spacing } from '@/lib/theme';
+import type { ChatMode } from '@/lib/types';
 import { useEventId } from '@/lib/useEventId';
 
-const ROLE_OPTIONS: ParticipantRole[] = ['admin', 'host', 'organizer', 'member'];
-
 const CHAT_MODE_LABEL: Record<ChatMode, TranslationKey> = {
-  open: 'roles.Allowed',
-  private: 'roles.Private',
-  off: 'roles.Not allowed',
+  open: 'createEvent.allowed',
+  private: 'createEvent.private',
+  off: 'createEvent.off',
 };
 
-export default function HostScreen() {
+type Report = 'guests' | 'rooms' | 'signups';
+
+/** The organiser's desk: a few numbers, then one row per job. Details live on their own pages. */
+export default function ManageScreen() {
   const eventId = useEventId();
   const router = useRouter();
   const { t } = useI18n();
-  const { colors, mode, setMode } = useTheme();
+  const { colors } = useTheme();
+  const fmt = useFormat();
   const {
     canManageCurrentEvent,
     canOrganizeCurrentEvent,
+    isOwnerOfCurrentEvent,
     currentEvent,
     participantsForEvent,
-    setChatMode,
-    addParticipant,
-    updateParticipantRole,
-    removeParticipant,
-    currentParticipant,
-    reloadEventPeople,
-    refresh,
+    activitiesForEvent,
+    infoCardsForEvent,
+    data,
+    planUsage,
+    leaveEvent,
+    deleteEvent,
+    session,
   } = useApp();
 
-  const [showAddMember, setShowAddMember] = useState(false);
-  const [displayName, setDisplayName] = useState('');
-  const [password, setPassword] = useState('');
-  const roleOptions = assignableRoles(currentParticipant?.role);
-  const [role, setRole] = useState<ParticipantRole>('member');
+  const [busy, setBusy] = useState<Report | 'delete' | 'leave' | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [search, setSearch] = useState('');
-  // empty = all roles
-  const [roleFilter, setRoleFilter] = useState<ParticipantRole[]>([]);
+  const [notice, setNotice] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!eventId || !canManageCurrentEvent) return;
-    reloadEventPeople(eventId).catch(() => undefined);
-    refresh().catch(() => undefined);
-  }, [canManageCurrentEvent, eventId, reloadEventPeople, refresh]);
+  const people = useMemo(() => participantsForEvent(eventId), [participantsForEvent, eventId]);
+  const activities = useMemo(() => activitiesForEvent(eventId), [activitiesForEvent, eventId]);
+  const guideCount = infoCardsForEvent(eventId).length;
 
-  const participants = participantsForEvent(eventId);
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return participants.filter((p) => {
-      if (roleFilter.length > 0 && !roleFilter.includes(p.role)) return false;
-      if (!q) return true;
-      return (
-        p.displayName.toLowerCase().includes(q) ||
-        p.chatId.toLowerCase().includes(q) ||
-        p.role.toLowerCase().includes(q)
-      );
-    });
-  }, [participants, roleFilter, search]);
+  const stats = useMemo(
+    () => ({
+      people: people.length,
+      joined: people.filter((p) => p.joined).length,
+      checkedIn: people.filter((p) => p.checkedInAt).length,
+      noRoom: people.filter((p) => p.role === 'member' && !formatStay(p)).length,
+    }),
+    [people]
+  );
 
-  if (!currentEvent) {
-    return null;
-  }
+  if (!currentEvent) return null;
 
   if (!canOrganizeCurrentEvent) {
     return (
-      <ScrollView
-        style={[styles.root, { backgroundColor: colors.mist }]}
-        contentContainerStyle={styles.scroll}>
-        <Title>{t('host.title')}</Title>
-        <Text style={[styles.hint, { color: colors.inkSoft }]}>{t('host.noAccess')}</Text>
-      </ScrollView>
+      <View style={[styles.centered, { backgroundColor: colors.mist }]}>
+        <EmptyState icon="lock-closed-outline" title={t('host.title')} body={t('host.noAccess')} />
+      </View>
     );
   }
 
-  const addPersonLabel = t('host.addPerson').replace(/^\+\s*/, '');
-  const cardStyle = {
-    backgroundColor: colors.white,
-    borderColor: colors.line,
+  const go = (path: string) => router.push(`/event/${eventId}/${path}` as never);
+
+  const run = async (report: Report) => {
+    try {
+      setBusy(report);
+      setError(null);
+      setNotice(null);
+      if (report === 'guests') await exportGuestList(currentEvent, people, t);
+      if (report === 'rooms') await exportRoomingList(currentEvent, people, t);
+      if (report === 'signups') {
+        const ids = new Set(activities.map((a) => a.id));
+        await exportSignUps(
+          currentEvent,
+          activities,
+          data.bookings.filter((b) => ids.has(b.activityId)),
+          people,
+          t
+        );
+      }
+      setNotice(t('manage.exported'));
+    } catch (e) {
+      setError(errorMessage(e, t('common.error')));
+    } finally {
+      setBusy(null);
+    }
   };
 
+  const isHostAccount = session?.kind === 'guest' && Boolean(session.hostAccountId);
+  const peopleLimit = planUsage?.maxPeoplePerEvent ?? null;
+  const peopleHints = [
+    stats.noRoom > 0 ? t('manage.noRoomCount', { count: stats.noRoom }) : '',
+    stats.people - stats.joined > 0 ? t('manage.notJoinedCount', { count: stats.people - stats.joined }) : '',
+  ].filter(Boolean);
+
   return (
-    <ScrollView
-      style={[styles.root, { backgroundColor: colors.mist }]}
-      contentContainerStyle={styles.scroll}>
-      <View style={styles.header}>
-        <Title>{t('host.title')}</Title>
-        <Text style={[styles.code, { color: colors.aqua }]}>
-          {t('manageEvent.codePrefix', { code: currentEvent.code })}
-        </Text>
-        <Text style={[styles.hint, { color: colors.inkSoft }]}>{t('host.hint')}</Text>
-      </View>
+    <ScrollView style={{ flex: 1, backgroundColor: colors.mist }} contentContainerStyle={styles.scroll}>
+      <Text style={[styles.title, { color: colors.oceanDeep }]}>{t('host.title')}</Text>
+      <Text style={[styles.sub, { color: colors.inkSoft }]}>
+        {currentEvent.name} · {fmt.dateRange(currentEvent.startsAt, currentEvent.endsAt)}
+      </Text>
 
-      <View style={[styles.card, cardStyle]}>
-        <Text style={[styles.section, { color: colors.ink }]}>{t('host.theme')}</Text>
-        <SelectField
-          value={mode}
-          options={[
-            { value: 'light', label: t('common.light') },
-            { value: 'dark', label: t('common.dark') },
-          ]}
-          onChange={setMode}
-        />
-      </View>
-
-      <View style={[styles.card, cardStyle]}>
-        <Text style={[styles.section, { color: colors.ink }]}>{t('host.quick')}</Text>
-        <View style={styles.stack}>
-          <ActionRow
-            title={t('host.addActivity')}
-            subtitle={t('host.addActivitySub')}
-            onPress={() =>
-              router.push({ pathname: '/event/[eventId]/add-activity', params: { eventId } })
-            }
+      <FadeIn>
+        <View style={styles.stats}>
+          <StatTile value={stats.people} label={t('manage.statPeople')} icon="people-outline" onPress={() => go('roster')} />
+          <StatTile
+            value={stats.joined}
+            label={t('manage.statJoined')}
+            icon="phone-portrait-outline"
+            tone="aqua"
+            onPress={() => go('roster')}
           />
-          <ActionRow
-            title={t('host.postNews')}
-            subtitle={t('host.postNewsSub')}
-            onPress={() =>
-              router.push({ pathname: '/event/[eventId]/add-news', params: { eventId } })
-            }
+          <StatTile
+            value={stats.checkedIn}
+            label={t('manage.statCheckedIn')}
+            icon="checkmark-circle-outline"
+            tone="success"
+            onPress={() => go('roster')}
+          />
+          <StatTile
+            value={activities.length}
+            label={t('manage.statActivities')}
+            icon="calendar-outline"
+            tone="coral"
+            onPress={() => go('calendar')}
           />
         </View>
-      </View>
-
-      {canManageCurrentEvent ? (
-        <>
-          <View style={[styles.card, cardStyle]}>
-            <Text style={[styles.section, { color: colors.ink }]}>{t('host.chat')}</Text>
-            <SelectField
-              label={t('host.chatMode')}
-              value={currentEvent.chatMode}
-              options={(Object.keys(CHAT_MODE_LABEL) as ChatMode[]).map((id) => ({
-                value: id,
-                label: t(CHAT_MODE_LABEL[id]),
-              }))}
-              onChange={(next) => setChatMode(currentEvent.id, next)}
-            />
-          </View>
-
-          <View style={[styles.card, cardStyle]}>
-            <Text style={[styles.section, { color: colors.ink }]}>{t('host.people')}</Text>
-            <Text style={[styles.peopleHint, { color: colors.inkSoft }]}>{t('host.peopleHint')}</Text>
-
-            <Pressable
-              onPress={() => setShowAddMember(true)}
-              style={({ pressed }) => [
-                styles.addPersonBtn,
-                {
-                  backgroundColor: colors.coral,
-                  opacity: pressed ? 0.9 : 1,
-                },
-              ]}>
-              <Ionicons name="person-add-outline" size={18} color="#fff" />
-              <Text style={styles.addPersonBtnText}>{addPersonLabel}</Text>
-            </Pressable>
-
-            <Field value={search} onChangeText={setSearch} placeholder={t('host.search')} />
-
-            <MultiSelectField
-              label={t('host.filterRoles')}
-              values={roleFilter}
-              options={ROLE_OPTIONS.map((option) => ({
-                value: option,
-                label: t(`roles.${option}` as TranslationKey),
-              }))}
-              onChange={setRoleFilter}
-              emptyLabel={t('host.allRoles')}
-              summaryLabel={(count) => t('host.rolesSelected', { count })}
-              applyLabel={t('host.applyFilter')}
-            />
-
-            <View style={styles.peopleList}>
-              {participants.length === 0 ? (
-                <EmptyState title={t('host.noLoaded')} body={t('host.noLoadedBody')} />
-              ) : filtered.length === 0 ? (
-                <EmptyState title={t('manageEvent.noMatches')} body={t('manageEvent.noMatchesBody')} />
-              ) : (
-                filtered.map((p) => (
-                  <View
-                    key={p.id}
-                    style={[
-                      styles.person,
-                      { backgroundColor: colors.mist, borderColor: colors.line },
-                    ]}>
-                    <Avatar name={p.displayName} uri={p.avatarUri} size={42} />
-                    <View style={{ flex: 1, gap: spacing.sm }}>
-                      <View style={styles.personHeader}>
-                        <Text style={[styles.personName, { color: colors.ink }]}>{p.displayName}</Text>
-                        {p.role !== 'admin' ? (
-                          <Pressable
-                            onPress={async () => {
-                              try {
-                                setError(null);
-                                await removeParticipant(p.id);
-                              } catch (e) {
-                                setError(e instanceof Error ? e.message : 'Could not remove person');
-                              }
-                            }}>
-                            <Text style={[styles.removeText, { color: colors.danger }]}>
-                              {t('common.remove')}
-                            </Text>
-                          </Pressable>
-                        ) : null}
-                      </View>
-                      <Text style={[styles.personMeta, { color: colors.inkSoft }]}>
-                        {t('manageEvent.chatId')} {p.chatId}
-                        {p.passwordHash ? ` · ${t('manageEvent.passwordOn')}` : ''}
-                      </Text>
-                      {p.role === 'admin' ? (
-                        <Text style={[styles.personMeta, { color: colors.aqua }]}>
-                          {t('roles.admin')}
-                        </Text>
-                      ) : (
-                        <SelectField
-                          label={t('host.changeRole')}
-                          value={p.role}
-                          options={roleOptions.map((option) => ({
-                            value: option,
-                            label: t(`roles.${option}` as TranslationKey),
-                          }))}
-                          onChange={(next) => updateParticipantRole(p.id, next)}
-                        />
-                      )}
-                    </View>
-                  </View>
-                ))
-              )}
-            </View>
-
-            <Button
-              label={t('host.refreshPeople')}
-              variant="secondary"
-              onPress={async () => {
-                try {
-                  setError(null);
-                  await reloadEventPeople(eventId);
-                  await refresh();
-                } catch (e) {
-                  setError(e instanceof Error ? e.message : 'Could not refresh');
-                }
-              }}
-            />
-          </View>
-        </>
-      ) : null}
+      </FadeIn>
 
       <ErrorText>{error}</ErrorText>
+      <Notice>{notice}</Notice>
 
-      <ModalSheet
-        visible={showAddMember}
-        title={t('host.addTitle')}
-        onClose={() => {
-          setShowAddMember(false);
-          setError(null);
-        }}>
-        <Label>{t('auth.name')}</Label>
-        <Field value={displayName} onChangeText={setDisplayName} placeholder={t('auth.name')} />
-        <Label>
-          {role === 'host' ? t('manageEvent.hostPassword') : t('manageEvent.optionalPassword')}
-        </Label>
-        <Field
-          secureTextEntry
-          value={password}
-          onChangeText={setPassword}
-          placeholder={role === 'host' ? t('manageEvent.required') : t('manageEvent.passwordBlank')}
-        />
-        <SelectField
-          label={t('manageEvent.role')}
-          value={role}
-          options={roleOptions.map((option) => ({
-            value: option,
-            label: t(`roles.${option}` as TranslationKey),
-          }))}
-          onChange={setRole}
-        />
-        <ErrorText>{error}</ErrorText>
-        <Button
-          label={addPersonLabel}
-          loading={loading}
+      <SectionHeader title={t('manage.sectionPeople')} />
+      <ListRow
+        icon="people-outline"
+        title={t('manage.people')}
+        subtitle={peopleHints.join(' · ') || t('manage.peopleSub')}
+        onPress={() => go('roster')}
+      />
+      {peopleLimit !== null && isOwnerOfCurrentEvent ? (
+        <Text style={[styles.plan, { color: stats.people >= peopleLimit ? colors.danger : colors.inkSoft }]}>
+          {t('manage.planPeople', { used: stats.people, max: peopleLimit })}
+        </Text>
+      ) : null}
+
+      <SectionHeader title={t('manage.sectionAdd')} />
+      <ListRow
+        icon="calendar-outline"
+        tone="coral"
+        title={t('host.addActivity')}
+        subtitle={t('host.addActivitySub')}
+        onPress={() => router.push({ pathname: '/event/[eventId]/add-activity', params: { eventId } })}
+      />
+      <ListRow
+        icon="megaphone-outline"
+        tone="coral"
+        title={t('news.post')}
+        subtitle={t('manage.postUpdateSub')}
+        onPress={() => router.push({ pathname: '/event/[eventId]/add-news', params: { eventId } })}
+      />
+      <ListRow
+        icon="book-outline"
+        tone="coral"
+        title={t('info.addCard')}
+        subtitle={guideCount > 0 ? t('manage.guideCount', { count: guideCount }) : t('manage.guideSub')}
+        onPress={() => router.push({ pathname: '/event/[eventId]/info-card', params: { eventId } })}
+      />
+
+      <SectionHeader title={t('manage.sectionEvent')} />
+      {canManageCurrentEvent ? (
+        <>
+          <ListRow
+            icon="create-outline"
+            tone="aqua"
+            title={t('manage.details')}
+            subtitle={t('manage.detailsSub')}
+            onPress={() => go('manage-details')}
+          />
+          <ListRow
+            icon="key-outline"
+            tone="aqua"
+            title={t('manage.access')}
+            subtitle={[
+              t('manageEvent.codePrefix', { code: currentEvent.code }),
+              currentEvent.passwordHash ? t('manage.passwordOn') : t('manage.passwordOff'),
+              `${t('createEvent.chat')}: ${t(CHAT_MODE_LABEL[currentEvent.chatMode])}`,
+            ].join(' · ')}
+            onPress={() => go('manage-access')}
+          />
+        </>
+      ) : (
+        <ListRow
+          icon="share-social-outline"
+          tone="aqua"
+          title={t('invite.share')}
+          subtitle={t('manageEvent.codePrefix', { code: currentEvent.code })}
           onPress={async () => {
+            const result = await shareInvite(t('invite.message', { name: currentEvent.name, code: currentEvent.code }));
+            setNotice(result === 'copied' ? t('invite.copiedMessage') : t('invite.shared'));
+          }}
+        />
+      )}
+
+      <SectionHeader title={t('manage.sectionReports')} />
+      <ListRow
+        icon="download-outline"
+        tone="success"
+        title={t('manage.exportGuests')}
+        subtitle={t('manage.exportGuestsSub')}
+        loading={busy === 'guests'}
+        onPress={() => run('guests')}
+      />
+      <ListRow
+        icon="bed-outline"
+        tone="success"
+        title={t('manage.exportRooms')}
+        subtitle={t('manage.exportRoomsSub')}
+        loading={busy === 'rooms'}
+        onPress={() => run('rooms')}
+      />
+      <ListRow
+        icon="list-outline"
+        tone="success"
+        title={t('manage.exportSignUps')}
+        subtitle={t('manage.exportSignUpsSub')}
+        loading={busy === 'signups'}
+        onPress={() => run('signups')}
+      />
+
+      <SectionHeader title={t('manage.sectionMore')} />
+      <ListRow
+        icon={isHostAccount ? 'albums-outline' : 'log-out-outline'}
+        title={isHostAccount ? t('host.backToEvents') : t('host.danger')}
+        loading={busy === 'leave'}
+        onPress={async () => {
+          try {
+            setBusy('leave');
+            const where = await leaveEvent();
+            router.replace(where === 'member' ? '/member' : '/');
+          } catch (e) {
+            setError(errorMessage(e, t('common.error')));
+            setBusy(null);
+          }
+        }}
+      />
+      {isOwnerOfCurrentEvent ? (
+        <ListRow
+          icon="trash-outline"
+          danger
+          title={t('manage.deleteEvent')}
+          subtitle={t('manage.deleteEventSub')}
+          loading={busy === 'delete'}
+          onPress={async () => {
+            const ok = await confirmAction({
+              title: t('manage.deleteConfirm', { name: currentEvent.name }),
+              message: t('manage.deleteConfirmBody'),
+              confirmLabel: t('manage.deleteEvent'),
+              cancelLabel: t('common.cancel'),
+              destructive: true,
+            });
+            if (!ok) return;
             try {
-              setLoading(true);
-              setError(null);
-              if (!displayName.trim()) throw new Error(t('manageEvent.enterName'));
-              if (role === 'host' && !password.trim()) {
-                throw new Error(t('manageEvent.hostsNeedPassword'));
-              }
-              await addParticipant({
-                eventId,
-                displayName,
-                password: password || undefined,
-                role,
-              });
-              setDisplayName('');
-              setPassword('');
-              setRole('member');
-              setShowAddMember(false);
-              await reloadEventPeople(eventId);
+              setBusy('delete');
+              await deleteEvent(currentEvent.id);
+              router.replace('/member');
             } catch (e) {
-              setError(e instanceof Error ? e.message : 'Could not add participant');
-            } finally {
-              setLoading(false);
+              setError(errorMessage(e, t('common.error')));
+              setBusy(null);
             }
           }}
         />
-      </ModalSheet>
+      ) : null}
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
-  scroll: {
-    ...scrollContentStyle,
-    gap: spacing.md,
-  },
-  header: { gap: 6, marginBottom: spacing.xs },
-  code: { fontFamily: fonts.bodyBold },
-  hint: {
-    fontFamily: fonts.body,
-    lineHeight: 20,
-  },
-  card: {
-    borderWidth: 1,
-    borderRadius: radii.lg,
-    padding: spacing.lg,
-    gap: spacing.md,
-  },
-  section: {
-    fontFamily: fonts.bodyBold,
-    fontSize: 18,
-  },
-  stack: {
-    gap: spacing.md,
-  },
-  addPersonBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-    minHeight: 48,
-    borderRadius: radii.md,
-    paddingVertical: 14,
-    paddingHorizontal: spacing.lg,
-  },
-  addPersonBtnText: {
-    fontFamily: fonts.bodyBold,
-    color: '#fff',
-    fontSize: 16,
-  },
-  peopleHint: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    lineHeight: 18,
-    marginTop: -spacing.xs,
-  },
-  peopleList: {
-    gap: spacing.md,
-  },
-  person: {
-    borderRadius: radii.md,
-    borderWidth: 1,
-    padding: spacing.md,
-    flexDirection: 'row',
-    gap: spacing.md,
-    alignItems: 'flex-start',
-  },
-  personHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-  },
-  personName: { fontFamily: fonts.bodyBold, flex: 1 },
-  removeText: { fontFamily: fonts.bodyBold, fontSize: 13 },
-  personMeta: { fontFamily: fonts.body, fontSize: 13 },
+  centered: { flex: 1, justifyContent: 'center', padding: spacing.lg },
+  scroll: { ...pageScrollStyle },
+  title: { fontFamily: fonts.displayMedium, fontSize: 28 },
+  sub: { fontFamily: fonts.body, marginTop: 4, marginBottom: spacing.md },
+  stats: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.sm },
+  plan: { fontFamily: fonts.bodyMedium, fontSize: 13, marginTop: -2, marginBottom: spacing.sm, marginLeft: 4 },
 });

@@ -2,11 +2,14 @@ import { Redirect, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { scrollContentStyle } from '@/components/ContentColumn';
-import { Button, Chip, ErrorText, Field, Label, Title } from '@/components/ui';
+import { pageScrollStyle } from '@/components/ContentColumn';
+import { DateField } from '@/components/DateField';
+import { Button, Chip, ErrorText, Field, Hint, Label, ScreenHeader } from '@/components/ui';
 import { useApp } from '@/contexts/AppContext';
 import { useI18n } from '@/contexts/I18nContext';
 import { useTheme } from '@/contexts/ThemeContext';
+import { errorMessage } from '@/lib/confirm';
+import { parseDateInput, toDateInputValue } from '@/lib/dates';
 import type { TranslationKey } from '@/lib/i18n';
 import type { ChatMode } from '@/lib/types';
 import { fonts, spacing } from '@/lib/theme';
@@ -23,32 +26,11 @@ const CHAT_MODE_HINT: Record<ChatMode, TranslationKey> = {
   off: 'createEvent.hintOff',
 };
 
-function toDateInputValue(date: Date) {
-  const year = date.getFullYear();
-  const month = `${date.getMonth() + 1}`.padStart(2, '0');
-  const day = `${date.getDate()}`.padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-function parseDateInput(value: string, endOfDay = false) {
-  const [year, month, day] = value.split('-').map(Number);
-  if (!year || !month || !day) return null;
-  const date = new Date(
-    year,
-    month - 1,
-    day,
-    endOfDay ? 23 : 9,
-    endOfDay ? 59 : 0,
-    endOfDay ? 59 : 0
-  );
-  return Number.isNaN(date.getTime()) ? null : date;
-}
-
 export default function CreateEventScreen() {
   const router = useRouter();
   const { t } = useI18n();
   const { colors } = useTheme();
-  const { session, currentAccount, createEvent } = useApp();
+  const { session, currentAccount, createEvent, enterEventAsHost } = useApp();
   const today = useMemo(() => new Date(), []);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -66,23 +48,28 @@ export default function CreateEventScreen() {
   }
 
   return (
-    <ScrollView
-      style={[styles.root, { backgroundColor: colors.mist }]}
-      contentContainerStyle={styles.scroll}>
-      <Title>{t('createEvent.title')}</Title>
+    <View style={[styles.root, { backgroundColor: colors.mist }]}>
+    <ScreenHeader title={t('createEvent.title')} fallback="/member" />
+    <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
       <Label>{t('createEvent.name')}</Label>
-      <Field value={name} onChangeText={setName} placeholder="Summer Trail Camp" />
+      <Field value={name} onChangeText={setName} placeholder={t('createEvent.namePlaceholder')} maxLength={120} />
       <Label>{t('createEvent.description')}</Label>
       <Field
         multiline
         value={description}
         onChangeText={setDescription}
-        placeholder="What is this event about?"
+        placeholder={t('manage.descriptionHint')}
       />
-      <Label>{t('createEvent.startDate')}</Label>
-      <Field value={startsOn} onChangeText={setStartsOn} placeholder="YYYY-MM-DD" />
-      <Label>{t('createEvent.endDate')}</Label>
-      <Field value={endsOn} onChangeText={setEndsOn} placeholder="YYYY-MM-DD" />
+      <View style={styles.dates}>
+        <View style={{ flex: 1 }}>
+          <Label>{t('createEvent.startDate')}</Label>
+          <DateField value={startsOn} onChange={setStartsOn} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Label>{t('createEvent.endDate')}</Label>
+          <DateField value={endsOn} onChange={setEndsOn} />
+        </View>
+      </View>
       <Label>{t('createEvent.password')}</Label>
       <Field
         secureTextEntry
@@ -125,25 +112,25 @@ export default function CreateEventScreen() {
               startsAt: starts.toISOString(),
               endsAt: ends.toISOString(),
             });
-            router.replace(`/member/event/${event.id}`);
+            await enterEventAsHost(event.id);
+            router.replace(`/event/${event.id}`);
           } catch (e) {
-            setError(e instanceof Error ? e.message : 'Could not create event');
+            setError(errorMessage(e, t('common.error')));
           } finally {
             setLoading(false);
           }
         }}
       />
-      <Button label={t('common.back')} variant="ghost" onPress={() => router.back()} />
+      <Hint>{t('createEvent.afterHint')}</Hint>
     </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  scroll: { ...scrollContentStyle },
+  scroll: { ...pageScrollStyle, paddingTop: spacing.md },
+  dates: { flexDirection: 'row', gap: spacing.sm },
   row: { flexDirection: 'row', flexWrap: 'wrap', marginTop: spacing.xs },
-  hint: {
-    fontFamily: fonts.body,
-    marginBottom: spacing.sm,
-  },
+  hint: { fontFamily: fonts.body, marginTop: spacing.xs, marginBottom: spacing.md },
 });

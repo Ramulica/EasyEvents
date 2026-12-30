@@ -8,14 +8,16 @@ const SESSION_KEY = 'easyevents.session.v1';
 export const emptyData = (): AppData => ({
   accounts: [],
   tenants: [],
+  planUsage: null,
   events: [],
   participants: [],
   activities: [],
   bookings: [],
   announcements: [],
+  infoCards: [],
+  attachments: [],
   conversations: [],
   invites: [],
-  messages: [],
   notifications: [],
 });
 

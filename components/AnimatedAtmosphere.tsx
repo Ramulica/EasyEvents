@@ -79,7 +79,7 @@ function DriftOrb({
 
 /** Soft drifting wash — sits on top of the solid mist base color. */
 export function AnimatedAtmosphere() {
-  const { colors, mode } = useTheme();
+  const { colors } = useTheme();
   const { width, height } = useWindowDimensions();
   const wash = useSharedValue(0);
 
@@ -99,9 +99,9 @@ export function AnimatedAtmosphere() {
     transform: [{ translateY: interpolate(wash.value, [0, 1], [0, -14]) }],
   }));
 
-  const orbA = mode === 'dark' ? 'rgba(143, 168, 138, 0.22)' : 'rgba(111, 139, 128, 0.28)';
-  const orbB = mode === 'dark' ? 'rgba(196, 162, 134, 0.16)' : 'rgba(184, 136, 120, 0.22)';
-  const orbC = mode === 'dark' ? 'rgba(58, 79, 68, 0.35)' : 'rgba(226, 223, 214, 0.55)';
+  const orbA = colors.orbA;
+  const orbB = colors.orbB;
+  const orbC = colors.orbC;
 
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>

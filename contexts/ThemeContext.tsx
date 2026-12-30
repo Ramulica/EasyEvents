@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { Platform } from 'react-native';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { AccessibilityInfo, Platform, StyleSheet, View } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { darkColors, lightColors, type ThemeColors } from '@/lib/theme';
 
@@ -16,6 +17,7 @@ type ThemeContextValue = {
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 const STORAGE_KEY = 'easyevents.theme.v1';
 const STYLE_ID = 'easyevents-theme-bg';
+const THEME_MS = 420;
 
 function paintImportant(el: HTMLElement | null | undefined, bg: string) {
   if (!el) return;
@@ -53,22 +55,71 @@ function syncDocumentBackground(bg: string) {
   }
 }
 
+function paletteFor(mode: ThemeMode) {
+  return mode === 'dark' ? darkColors : lightColors;
+}
+
+/** Covers the old theme and fades out so light and dark cross over. */
+function ThemeFade({ color }: { color: string }) {
+  const opacity = useSharedValue(1);
+
+  useEffect(() => {
+    opacity.value = withTiming(0, { duration: THEME_MS, easing: Easing.out(Easing.cubic) });
+  }, [opacity]);
+
+  const style = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+  }));
+
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[styles.fade, { backgroundColor: color }, style]}
+    />
+  );
+}
+
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [mode, setModeState] = useState<ThemeMode>('light');
+  const [colors, setColors] = useState<ThemeColors>(lightColors);
   const [ready, setReady] = useState(false);
+  const [fade, setFade] = useState<{ id: number; color: string } | null>(null);
+  const colorsRef = useRef(colors);
+  const fadeId = useRef(0);
+  const fadeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reduceMotionRef = useRef(false);
+  colorsRef.current = colors;
 
   useEffect(() => {
     (async () => {
       try {
         const stored = await AsyncStorage.getItem(STORAGE_KEY);
-        if (stored === 'light' || stored === 'dark') setModeState(stored);
+        if (stored === 'light' || stored === 'dark') {
+          setModeState(stored);
+          setColors(paletteFor(stored));
+        }
       } finally {
         setReady(true);
       }
     })();
   }, []);
 
-  const colors = mode === 'dark' ? darkColors : lightColors;
+  useEffect(() => {
+    let alive = true;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((enabled) => {
+        if (alive) reduceMotionRef.current = enabled;
+      })
+      .catch(() => undefined);
+    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', (enabled) => {
+      reduceMotionRef.current = enabled;
+    });
+    return () => {
+      alive = false;
+      sub.remove();
+      if (fadeTimer.current) clearTimeout(fadeTimer.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (!ready) return;
@@ -85,7 +136,17 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   }, [colors.mist, ready]);
 
   const setMode = (next: ThemeMode) => {
+    if (next === mode) return;
+    const target = paletteFor(next);
+    if (!reduceMotionRef.current) {
+      fadeId.current += 1;
+      setFade({ id: fadeId.current, color: colorsRef.current.mist });
+      if (fadeTimer.current) clearTimeout(fadeTimer.current);
+      fadeTimer.current = setTimeout(() => setFade(null), THEME_MS + 40);
+    }
     setModeState(next);
+    colorsRef.current = target;
+    setColors(target);
     AsyncStorage.setItem(STORAGE_KEY, next).catch(() => undefined);
   };
 
@@ -101,7 +162,14 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   if (!ready) return null;
 
-  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+  return (
+    <ThemeContext.Provider value={value}>
+      <View style={styles.root}>
+        {children}
+        {fade ? <ThemeFade key={fade.id} color={fade.color} /> : null}
+      </View>
+    </ThemeContext.Provider>
+  );
 }
 
 export function useTheme() {
@@ -109,3 +177,11 @@ export function useTheme() {
   if (!ctx) throw new Error('useTheme must be used within ThemeProvider');
   return ctx;
 }
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  fade: {
+    ...StyleSheet.absoluteFill,
+    zIndex: 10000,
+  },
+});

@@ -5,7 +5,7 @@
 create extension if not exists "pgcrypto" with schema extensions;
 
 create type public.chat_mode as enum ('open', 'private', 'off');
-create type public.participant_role as enum ('host', 'organizer', 'member');
+create type public.participant_role as enum ('host', 'organizer', 'member', 'admin');
 
 create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
@@ -25,6 +25,9 @@ create table if not exists public.events (
   chat_mode public.chat_mode not null default 'open',
   starts_at timestamptz not null,
   ends_at timestamptz not null,
+  address text not null default '',
+  map_url text not null default '',
+  info_body text not null default '',
   created_at timestamptz not null default now()
 );
 
@@ -36,6 +39,10 @@ create table if not exists public.participants (
   chat_id text not null,
   role public.participant_role not null default 'member',
   avatar_uri text,
+  stay_place text not null default '',
+  stay_area text not null default '',
+  stay_room text not null default '',
+  stay_notes text not null default '',
   created_at timestamptz not null default now()
 );
 

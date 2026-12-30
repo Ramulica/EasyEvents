@@ -34,6 +34,10 @@ yarn-error.*
 .env
 .env*.local
 
+# local Android package and Supabase CLI cache
+*.apk
+supabase/.temp/
+
 # typescript
 *.tsbuildinfo
 

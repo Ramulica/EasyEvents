@@ -3,7 +3,6 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Redirect, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
-  LayoutChangeEvent,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -124,7 +123,7 @@ function GuidePulse() {
 export default function WelcomeScreen() {
   const router = useRouter();
   const { session, currentAccount, configured } = useApp();
-  const { colors, mode } = useTheme();
+  const { colors, mode, toggleTheme } = useTheme();
   const { t } = useI18n();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -154,10 +153,7 @@ export default function WelcomeScreen() {
     return <Redirect href="/member" />;
   }
 
-  const gradient =
-    mode === 'dark'
-      ? (['#171C19', '#1E2A24', '#3A4F44'] as const)
-      : (['#5A7068', '#6F8B80', '#B88878'] as const);
+  const gradient = colors.heroGradient;
 
   const navItems: { key: SectionKey; label: string }[] = [
     { key: 'product', label: t('welcome.navProduct') },
@@ -246,8 +242,8 @@ export default function WelcomeScreen() {
     t('welcome.aboutPoint4'),
   ];
 
-  const onSectionLayout = (key: SectionKey) => (e: LayoutChangeEvent) => {
-    sectionY.current[key] = e.nativeEvent.layout.y;
+  const rememberSectionY = (key: SectionKey, y: number) => {
+    sectionY.current[key] = y;
   };
 
   const scrollTo = (key: SectionKey) => {
@@ -268,7 +264,7 @@ export default function WelcomeScreen() {
           styles.nav,
           {
             paddingTop: insets.top + 8,
-            backgroundColor: mode === 'dark' ? 'rgba(23,28,25,0.9)' : 'rgba(229,232,228,0.9)',
+            backgroundColor: colors.mist,
             borderBottomColor: colors.line,
           },
         ]}>
@@ -295,6 +291,12 @@ export default function WelcomeScreen() {
           )}
 
           <View style={styles.navActions}>
+            <Pressable
+              onPress={toggleTheme}
+              style={[styles.menuBtn, { borderColor: colors.line }]}
+              accessibilityLabel={t('eventHeader.theme')}>
+              <Ionicons name={mode === 'dark' ? 'sunny-outline' : 'moon-outline'} size={20} color={colors.ink} />
+            </Pressable>
             {isWide ? <LanguageToggle /> : null}
             {isWide ? (
               <>
@@ -402,7 +404,7 @@ export default function WelcomeScreen() {
 
         {/* Product */}
         <View
-          onLayout={onSectionLayout('product')}
+          onLayout={(e) => rememberSectionY('product', e.nativeEvent.layout.y)}
           style={[styles.section, { backgroundColor: colors.mist }]}>
           <View style={styles.sectionInner}>
             <Text style={[styles.eyebrow, { color: colors.aqua }]}>{t('welcome.productEyebrow')}</Text>
@@ -425,7 +427,7 @@ export default function WelcomeScreen() {
 
         {/* Guide — always visible, high contrast */}
         <View
-          onLayout={onSectionLayout('guide')}
+          onLayout={(e) => rememberSectionY('guide', e.nativeEvent.layout.y)}
           style={[styles.section, styles.guideSection, { backgroundColor: colors.white }]}>
           <View style={styles.sectionInner}>
             <Text style={[styles.eyebrow, { color: colors.aqua }]}>{t('welcome.guideEyebrow')}</Text>
@@ -470,7 +472,7 @@ export default function WelcomeScreen() {
 
         {/* About */}
         <View
-          onLayout={onSectionLayout('about')}
+          onLayout={(e) => rememberSectionY('about', e.nativeEvent.layout.y)}
           style={[styles.section, { backgroundColor: colors.mist }]}>
           <View style={styles.sectionInner}>
             <Text style={[styles.eyebrow, { color: colors.aqua }]}>{t('welcome.aboutEyebrow')}</Text>
@@ -489,7 +491,7 @@ export default function WelcomeScreen() {
 
         {/* Features */}
         <View
-          onLayout={onSectionLayout('features')}
+          onLayout={(e) => rememberSectionY('features', e.nativeEvent.layout.y)}
           style={[styles.section, { backgroundColor: colors.white }]}>
           <View style={styles.sectionInner}>
             <Text style={[styles.eyebrow, { color: colors.aqua }]}>{t('welcome.featuresEyebrow')}</Text>
@@ -510,7 +512,9 @@ export default function WelcomeScreen() {
         </View>
 
         {/* Final CTA */}
-        <View onLayout={onSectionLayout('start')} style={styles.ctaBand}>
+        <View
+          onLayout={(e) => rememberSectionY('start', e.nativeEvent.layout.y)}
+          style={styles.ctaBand}>
           <LinearGradient
             colors={[...gradient]}
             start={{ x: 0, y: 0 }}

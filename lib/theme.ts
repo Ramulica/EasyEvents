@@ -15,6 +15,9 @@ export type ThemeColors = {
   danger: string;
   warning: string;
   heroGradient: [string, string, string];
+  orbA: string;
+  orbB: string;
+  orbC: string;
 };
 
 /** Soft moss daylight — warm-gray greens, low glare. */
@@ -35,6 +38,9 @@ export const lightColors: ThemeColors = {
   danger: '#B87474',
   warning: '#B89655',
   heroGradient: ['#5A7068', '#6F8B80', '#B88878'],
+  orbA: 'rgba(111, 139, 128, 0.28)',
+  orbB: 'rgba(184, 136, 120, 0.22)',
+  orbC: 'rgba(226, 223, 214, 0.55)',
 };
 
 /** Soft forest dusk — deep green-gray, never stark black/white. */
@@ -55,6 +61,9 @@ export const darkColors: ThemeColors = {
   danger: '#C88A8A',
   warning: '#C4B06A',
   heroGradient: ['#171C19', '#1E2A24', '#3A4F44'],
+  orbA: 'rgba(143, 168, 138, 0.22)',
+  orbB: 'rgba(196, 162, 134, 0.16)',
+  orbC: 'rgba(58, 79, 68, 0.35)',
 };
 
 /** Default light palette for module-level StyleSheets; prefer useTheme() in components. */
@@ -72,6 +81,7 @@ export const spacing = {
 /** Comfortable content column for web + phone (not phone-narrow on desktop). */
 export const layout = {
   maxContentWidth: 880,
+  formMaxWidth: 440,
 };
 
 export const radii = {

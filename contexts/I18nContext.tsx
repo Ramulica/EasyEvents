@@ -7,6 +7,7 @@ import {
   type Locale,
   type TranslationKey,
 } from '@/lib/i18n';
+import { setErrorLocale } from '@/lib/i18n/serverErrors';
 
 type I18nContextValue = {
   locale: Locale;
@@ -30,6 +31,10 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
       }
     })();
   }, []);
+
+  useEffect(() => {
+    setErrorLocale(locale);
+  }, [locale]);
 
   const setLocale = useCallback((next: Locale) => {
     setLocaleState(next);

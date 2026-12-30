@@ -1,5 +1,4 @@
 import { Redirect, Stack } from 'expo-router';
-import { useEffect } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
 import { useApp } from '@/contexts/AppContext';
@@ -8,17 +7,10 @@ import { useEventId } from '@/lib/useEventId';
 
 export default function EventStackLayout() {
   const eventId = useEventId();
-  const { session, data, reloadEventPeople } = useApp();
+  const { session, data } = useApp();
   const { colors } = useTheme();
 
   const event = data.events.find((e) => e.id === eventId);
-  const guestEventId = session?.kind === 'guest' ? session.eventId : null;
-
-  // Only reload people — never call full refresh here (that was demoting the session)
-  useEffect(() => {
-    if (!guestEventId || guestEventId !== eventId) return;
-    reloadEventPeople(eventId).catch(() => undefined);
-  }, [eventId, guestEventId, reloadEventPeople]);
 
   if (!session || session.kind !== 'guest') {
     return <Redirect href="/" />;
@@ -50,11 +42,20 @@ export default function EventStackLayout() {
         contentStyle: { backgroundColor: colors.mist },
       }}>
       <Stack.Screen name="(tabs)" />
-      <Stack.Screen name="add-activity" options={{ presentation: 'card' }} />
-      <Stack.Screen name="add-news" options={{ presentation: 'card' }} />
-      <Stack.Screen name="contacts" options={{ presentation: 'card' }} />
-      <Stack.Screen name="new-group" options={{ presentation: 'card' }} />
-      <Stack.Screen name="conversation/[conversationId]" options={{ presentation: 'card' }} />
+      <Stack.Screen name="activity/[activityId]" />
+      <Stack.Screen name="add-activity" />
+      <Stack.Screen name="add-news" />
+      <Stack.Screen name="info-card" />
+      <Stack.Screen name="notifications" />
+      <Stack.Screen name="people" />
+      <Stack.Screen name="roster" />
+      <Stack.Screen name="person/[participantId]" />
+      <Stack.Screen name="profile" />
+      <Stack.Screen name="manage-details" />
+      <Stack.Screen name="manage-access" />
+      <Stack.Screen name="contacts" />
+      <Stack.Screen name="new-group" />
+      <Stack.Screen name="conversation/[conversationId]" />
     </Stack>
   );
 }

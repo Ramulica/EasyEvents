@@ -1,280 +1,240 @@
-import {
-  addDays,
-  eachDayOfInterval,
-  format,
-  isSameDay,
-  isWithinInterval,
-  startOfDay,
-} from 'date-fns';
-import { Ionicons } from '@expo/vector-icons';
+import { addDays, eachDayOfInterval, isSameDay, max as maxDate, min as minDate, startOfDay } from 'date-fns';
 import { useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
 
-import { scrollContentStyle } from '@/components/ContentColumn';
-import { Button, EmptyState, ModalSheet } from '@/components/ui';
+import { ActivityCard } from '@/components/ActivityCard';
+import { pageScrollStyle } from '@/components/ContentColumn';
+import { Chip, EmptyState, Fab, FadeIn, IconButton, Segmented } from '@/components/ui';
 import { useApp } from '@/contexts/AppContext';
 import { useI18n } from '@/contexts/I18nContext';
 import { useTheme } from '@/contexts/ThemeContext';
+import { ACTIVITY_CATEGORIES } from '@/lib/categories';
+import { toDateInputValue } from '@/lib/dates';
+import { useFormat } from '@/lib/format';
 import { fonts, radii, spacing } from '@/lib/theme';
 import { useEventId } from '@/lib/useEventId';
 
+const DAY_WIDTH = 58;
+
 export default function CalendarScreen() {
   const { t } = useI18n();
-  const { colors } = useTheme();
+  const { colors, mode } = useTheme();
+  const fmt = useFormat();
   const router = useRouter();
   const eventId = useEventId();
-  const {
-    currentEvent,
-    activitiesForEvent,
-    bookingsForActivity,
-    participantsForEvent,
-    currentParticipant,
-    toggleBooking,
-    canOrganizeCurrentEvent,
-  } = useApp();
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [pickerOpen, setPickerOpen] = useState(false);
+  const { currentEvent, activitiesForEvent, currentParticipant, canOrganizeCurrentEvent, data } = useApp();
 
-  const rangeStartMs = currentEvent?.startsAt
-    ? startOfDay(new Date(currentEvent.startsAt)).getTime()
-    : startOfDay(new Date()).getTime();
-  const rangeEndMs = currentEvent?.endsAt
-    ? startOfDay(new Date(currentEvent.endsAt)).getTime()
-    : startOfDay(new Date()).getTime();
-  const rangeStart = useMemo(() => new Date(rangeStartMs), [rangeStartMs]);
-  const rangeEnd = useMemo(() => new Date(rangeEndMs), [rangeEndMs]);
-  const [selectedDay, setSelectedDay] = useState(() => {
+  const [show, setShow] = useState<'all' | 'mine'>('all');
+  const [category, setCategory] = useState<string | null>(null);
+  const strip = useRef<ScrollViewInstance>(null);
+
+  const all = useMemo(() => activitiesForEvent(eventId), [activitiesForEvent, eventId]);
+  const eventStartsAt = currentEvent?.startsAt;
+  const eventEndsAt = currentEvent?.endsAt;
+  const myActivityIds = useMemo(
+    () =>
+      new Set(
+        currentParticipant
+          ? data.bookings.filter((b) => b.participantId === currentParticipant.id).map((b) => b.activityId)
+          : []
+      ),
+    [currentParticipant, data.bookings]
+  );
+
+  // The strip covers the event dates, stretched to include any activity outside them
+  const days = useMemo(() => {
     const today = startOfDay(new Date());
-    const start = new Date(rangeStartMs);
-    const end = new Date(rangeEndMs);
-    if (isWithinInterval(today, { start, end })) return today;
-    return start;
-  });
+    const bounds = [
+      eventStartsAt ? startOfDay(new Date(eventStartsAt)) : today,
+      eventEndsAt ? startOfDay(new Date(eventEndsAt)) : today,
+      ...all.map((a) => startOfDay(new Date(a.startsAt))),
+    ];
+    const start = minDate(bounds);
+    const end = maxDate(bounds);
+    // Guard against a very long range making thousands of chips
+    return eachDayOfInterval({ start, end: end > addDays(start, 120) ? addDays(start, 120) : end });
+  }, [all, eventEndsAt, eventStartsAt]);
 
-  const days = useMemo(
-    () => eachDayOfInterval({ start: rangeStart, end: rangeEnd }),
-    [rangeStart, rangeEnd]
+  const [selectedKey, setSelectedKey] = useState(() => toDateInputValue(new Date()));
+  const selectedDay = days.find((day) => toDateInputValue(day) === selectedKey) ?? days[0];
+  const selectedIndex = days.indexOf(selectedDay);
+  const todayIndex = days.findIndex((day) => isSameDay(day, new Date()));
+
+  useEffect(() => {
+    strip.current?.scrollTo({ x: Math.max(0, selectedIndex * (DAY_WIDTH + spacing.sm) - 120), animated: true });
+  }, [selectedIndex]);
+
+  const usedCategories = ACTIVITY_CATEGORIES.filter((c) => all.some((a) => a.category === c.id));
+  const visible = all.filter(
+    (a) =>
+      isSameDay(new Date(a.startsAt), selectedDay) &&
+      (show === 'all' || myActivityIds.has(a.id)) &&
+      (!category || a.category === category)
   );
 
-  const activities = activitiesForEvent(eventId).filter((activity) =>
-    isSameDay(new Date(activity.startsAt), selectedDay)
-  );
-  const participants = participantsForEvent(eventId);
-
-  const canGoPrev = selectedDay > rangeStart;
-  const canGoNext = selectedDay < rangeEnd;
+  const select = (day: Date) => setSelectedKey(toDateInputValue(day));
+  const activeText = mode === 'dark' ? colors.mist : '#FFFFFF';
 
   return (
-    <ScrollView
-      style={[styles.root, { backgroundColor: colors.mist }]}
-      contentContainerStyle={styles.scroll}>
-      <View style={styles.titleRow}>
-        <Text style={[styles.title, { color: colors.oceanDeep }]}>{t('calendar.title')}</Text>
-        {canOrganizeCurrentEvent ? (
-          <Pressable
-            onPress={() =>
-              router.push({ pathname: '/event/[eventId]/add-activity', params: { eventId } })
-            }>
-            <Text style={[styles.addLink, { color: colors.coral }]}>{t('calendar.addActivity')}</Text>
-          </Pressable>
-        ) : null}
-      </View>
-
-      <View style={styles.dayNav}>
-        <Pressable
-          disabled={!canGoPrev}
-          onPress={() => setSelectedDay((d) => addDays(d, -1))}
-          style={[
-            styles.navBtn,
-            {
-              backgroundColor: canGoPrev ? colors.ocean : colors.white,
-              borderColor: colors.ocean,
-              opacity: canGoPrev ? 1 : 0.4,
-            },
-          ]}>
-          <Ionicons name="chevron-back" size={22} color={canGoPrev ? '#fff' : colors.inkSoft} />
-        </Pressable>
-
-        <View style={styles.dayCenter}>
-          <Text style={[styles.dayLabel, { color: colors.ink }]}>
-            {format(selectedDay, 'EEEE')}
-          </Text>
-          <Text style={[styles.dayDate, { color: colors.aqua }]}>
-            {format(selectedDay, 'MMM d, yyyy')}
-          </Text>
+    <View style={{ flex: 1, backgroundColor: colors.mist }}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.scroll}>
+        <View style={styles.titleRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.title, { color: colors.oceanDeep }]}>{fmt.weekdayLong(selectedDay)}</Text>
+            <Text style={[styles.sub, { color: colors.inkSoft }]}>{fmt.dateLong(selectedDay)}</Text>
+          </View>
+          {todayIndex >= 0 && todayIndex !== selectedIndex ? (
+            <Chip label={t('common.today')} icon="today-outline" onPress={() => select(days[todayIndex])} />
+          ) : null}
+          <IconButton
+            icon="chevron-back"
+            label={t('calendar.prevDay')}
+            disabled={selectedIndex <= 0}
+            onPress={() => select(days[selectedIndex - 1])}
+          />
+          <IconButton
+            icon="chevron-forward"
+            label={t('calendar.nextDay')}
+            disabled={selectedIndex >= days.length - 1}
+            onPress={() => select(days[selectedIndex + 1])}
+          />
         </View>
 
-        <Pressable
-          onPress={() => setPickerOpen(true)}
-          style={[styles.navBtn, { borderColor: colors.line, backgroundColor: colors.white }]}>
-          <Ionicons name="calendar" size={20} color={colors.ink} />
-        </Pressable>
-
-        <Pressable
-          disabled={!canGoNext}
-          onPress={() => setSelectedDay((d) => addDays(d, 1))}
-          style={[
-            styles.navBtn,
-            {
-              backgroundColor: canGoNext ? colors.ocean : colors.white,
-              borderColor: colors.ocean,
-              opacity: canGoNext ? 1 : 0.4,
-            },
-          ]}>
-          <Ionicons name="chevron-forward" size={22} color={canGoNext ? '#fff' : colors.inkSoft} />
-        </Pressable>
-      </View>
-
-      <Text style={[styles.sub, { color: colors.inkSoft }]}>
-        {activities.length === 0
-          ? t('calendar.noOnDay')
-          : activities.length === 1
-            ? t('calendar.oneToday')
-            : t('calendar.manyToday', { count: activities.length })}
-      </Text>
-
-      {activities.length === 0 ? (
-        <EmptyState title={t('calendar.nothingTitle')} body={t('calendar.nothingBody')} />
-      ) : (
-        activities.map((activity) => {
-          const bookings = bookingsForActivity(activity.id);
-          const mine = bookings.some((b) => b.participantId === currentParticipant?.id);
-          const names = bookings
-            .map((b) => participants.find((p) => p.id === b.participantId)?.displayName)
-            .filter(Boolean);
-
-          return (
-            <View
-              key={activity.id}
-              style={[styles.card, { backgroundColor: colors.white, borderColor: colors.line }]}>
-              <Text style={[styles.cardTitle, { color: colors.ink }]}>{activity.title}</Text>
-              <Text style={[styles.meta, { color: colors.inkSoft }]}>
-                {format(new Date(activity.startsAt), 'h:mm a')}
-                {' – '}
-                {format(new Date(activity.endsAt), 'h:mm a')}
-              </Text>
-              <Text style={[styles.meta, { color: colors.inkSoft }]}>{activity.location}</Text>
-              {activity.description ? (
-                <Text style={[styles.body, { color: colors.ink }]}>{activity.description}</Text>
-              ) : null}
-              <Text style={[styles.going, { color: colors.coral }]}>
-                {bookings.length}
-                {activity.capacity != null ? ` / ${activity.capacity}` : ''} {t('calendar.going')}
-                {names.length ? `: ${names.join(', ')}` : ''}
-              </Text>
-              <Button
-                label={mine ? t('calendar.cancelBook') : t('calendar.book')}
-                variant={mine ? 'secondary' : 'primary'}
-                loading={busyId === activity.id}
-                onPress={async () => {
-                  try {
-                    setBusyId(activity.id);
-                    await toggleBooking(activity.id);
-                  } catch (e) {
-                    Alert.alert(t('calendar.bookingAlert'), e instanceof Error ? e.message : 'Could not update booking');
-                  } finally {
-                    setBusyId(null);
-                  }
-                }}
-              />
-            </View>
-          );
-        })
-      )}
-
-      <ModalSheet visible={pickerOpen} title={t('calendar.pickDay')} onClose={() => setPickerOpen(false)}>
-        <ScrollView style={{ maxHeight: 360 }}>
+        <ScrollView
+          ref={strip}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.stripScroll}
+          contentContainerStyle={styles.strip}>
           {days.map((day) => {
-            const active = isSameDay(day, selectedDay);
+            const active = day === selectedDay;
+            const onDay = all.filter((a) => isSameDay(new Date(a.startsAt), day));
+            const mine = onDay.some((a) => myActivityIds.has(a.id));
             return (
               <Pressable
                 key={day.toISOString()}
-                onPress={() => {
-                  setSelectedDay(day);
-                  setPickerOpen(false);
-                }}
+                onPress={() => select(day)}
                 style={[
-                  styles.pickRow,
+                  styles.day,
                   {
                     backgroundColor: active ? colors.ocean : colors.white,
-                    borderColor: colors.line,
+                    borderColor: active ? colors.ocean : isSameDay(day, new Date()) ? colors.aqua : colors.line,
                   },
                 ]}>
-                <Text style={{ color: active ? '#fff' : colors.ink, fontFamily: fonts.bodyBold }}>
-                  {format(day, 'EEE, MMM d')}
+                <Text style={[styles.dayName, { color: active ? activeText : colors.inkSoft }]}>
+                  {fmt.weekday(day)}
                 </Text>
+                <Text style={[styles.dayNumber, { color: active ? activeText : colors.ink }]}>
+                  {fmt.dayNumber(day)}
+                </Text>
+                <View
+                  style={[
+                    styles.dot,
+                    {
+                      backgroundColor:
+                        onDay.length === 0 ? 'transparent' : mine ? colors.coral : active ? activeText : colors.aqua,
+                    },
+                  ]}
+                />
               </Pressable>
             );
           })}
         </ScrollView>
-      </ModalSheet>
-    </ScrollView>
+
+        <View style={{ marginTop: spacing.md }}>
+          <Segmented
+            value={show}
+            onChange={setShow}
+            options={[
+              { value: 'all', label: t('calendar.everything') },
+              { value: 'mine', label: t('calendar.mine'), badge: myActivityIds.size || undefined },
+            ]}
+          />
+        </View>
+
+        {usedCategories.length > 1 ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.filterScroll}
+            contentContainerStyle={styles.filters}>
+            <Chip label={t('calendar.allTypes')} active={!category} onPress={() => setCategory(null)} />
+            {usedCategories.map((c) => (
+              <Chip
+                key={c.id}
+                label={t(c.label)}
+                icon={c.icon}
+                active={category === c.id}
+                onPress={() => setCategory(category === c.id ? null : c.id)}
+              />
+            ))}
+          </ScrollView>
+        ) : (
+          <View style={{ height: spacing.md }} />
+        )}
+
+        {visible.length === 0 ? (
+          <EmptyState
+            icon={show === 'mine' ? 'bookmark-outline' : 'calendar-clear-outline'}
+            title={show === 'mine' ? t('calendar.nothingMineTitle') : t('calendar.nothingTitle')}
+            body={
+              show === 'mine'
+                ? t('calendar.nothingMineBody')
+                : canOrganizeCurrentEvent
+                  ? t('calendar.nothingHostBody')
+                  : t('calendar.nothingBody')
+            }
+          />
+        ) : (
+          <FadeIn key={`${selectedKey}-${show}-${category ?? ''}`}>
+            {visible.map((activity) => (
+              <ActivityCard
+                key={activity.id}
+                activity={activity}
+                bookable
+                onPress={() => router.push(`/event/${eventId}/activity/${activity.id}`)}
+              />
+            ))}
+          </FadeIn>
+        )}
+      </ScrollView>
+
+      {canOrganizeCurrentEvent ? (
+        <Fab
+          label={t('calendar.addActivityCta')}
+          onPress={() =>
+            router.push({
+              pathname: '/event/[eventId]/add-activity',
+              params: { eventId, day: toDateInputValue(selectedDay) },
+            })
+          }
+        />
+      ) : null}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
-  scroll: { ...scrollContentStyle },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-  },
-  title: {
-    fontFamily: fonts.displayMedium,
-    fontSize: 30,
-  },
-  addLink: { fontFamily: fonts.bodyBold, fontSize: 15 },
-  dayNav: {
-    marginTop: spacing.md,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  navBtn: {
-    width: 46,
-    height: 46,
+  scroll: { ...pageScrollStyle },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  title: { fontFamily: fonts.displayMedium, fontSize: 28, textTransform: 'capitalize' },
+  sub: { fontFamily: fonts.bodyMedium, marginTop: 2 },
+  stripScroll: { flexGrow: 0, flexShrink: 0, marginTop: spacing.md, height: 74, maxHeight: 74 },
+  strip: { gap: spacing.sm, alignItems: 'center', paddingRight: spacing.md },
+  day: {
+    width: DAY_WIDTH,
+    height: 70,
+    flexShrink: 0,
     borderRadius: radii.md,
-    borderWidth: 2,
+    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 1,
   },
-  dayCenter: { flex: 1, alignItems: 'center' },
-  dayLabel: { fontFamily: fonts.bodyBold, fontSize: 16 },
-  dayDate: { fontFamily: fonts.bodyMedium, marginTop: 2 },
-  sub: {
-    fontFamily: fonts.body,
-    marginVertical: spacing.md,
-  },
-  card: {
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    padding: spacing.md,
-    marginBottom: spacing.md,
-  },
-  cardTitle: {
-    fontFamily: fonts.bodyBold,
-    fontSize: 18,
-  },
-  meta: {
-    marginTop: 4,
-    fontFamily: fonts.body,
-  },
-  body: {
-    marginTop: spacing.sm,
-    fontFamily: fonts.body,
-    lineHeight: 20,
-  },
-  going: {
-    marginTop: spacing.sm,
-    fontFamily: fonts.bodyMedium,
-  },
-  pickRow: {
-    borderWidth: 1,
-    borderRadius: radii.md,
-    padding: spacing.md,
-    marginBottom: spacing.sm,
-  },
+  dayName: { fontFamily: fonts.bodyMedium, fontSize: 11, textTransform: 'capitalize' },
+  dayNumber: { fontFamily: fonts.bodyBold, fontSize: 18 },
+  dot: { width: 6, height: 6, borderRadius: 3, marginTop: 2 },
+  filterScroll: { flexGrow: 0, flexShrink: 0, marginTop: spacing.md, marginBottom: spacing.sm },
+  filters: { alignItems: 'center' },
 });
